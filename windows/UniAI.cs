@@ -196,6 +196,37 @@ internal sealed class DeskWindow : Form {
         runtime.BeginErrorReadLine();
     }
 
+    async Task WaitFor(string condition, string step) {
+        for (int i=0; i<120; i++) {
+            if (await view.CoreWebView2.ExecuteScriptAsync("!!(" + condition + ")")=="true") return;
+            await Task.Delay(120);
+        }
+        throw new Exception("Desktop check timed out at " + step);
+    }
+    // The smoke switch only works on the fresh hosted profile checked in Main.
+    // Exercise normal controls in the packaged WebView. Never click a provider.
+    async Task CheckDesktop() {
+        var c = view.CoreWebView2;
+        await WaitFor("document.querySelector('#current')?.innerText.includes('离线演练') && document.querySelector('#feed [data-op=practice]')", "offline selector");
+        Program.Report("PASS Windows WebView2 rendered the connected workspace.");
+        await c.ExecuteScriptAsync("document.querySelector('#feed [data-op=practice]').click()");
+        await WaitFor("document.querySelector('#type')?.textContent==='项目管家' && document.querySelector('#feed [data-op=suggest]')", "practice folder");
+        await c.ExecuteScriptAsync("(()=>{const box=document.querySelector('#text');box.value='创建一个名为「夏夜」的网页';box.dispatchEvent(new Event('input',{bubbles:true}))})()");
+        await WaitFor("!document.querySelector('#send').disabled","send");
+        await c.ExecuteScriptAsync("document.querySelector('#send').click()");
+        await WaitFor("document.querySelector('.proposal [data-op=reject]') && document.querySelector('.proposal [data-op=preview]')","approval");
+        await c.ExecuteScriptAsync("document.querySelector('.proposal [data-op=preview]').click()");
+        await WaitFor("document.querySelector('#drawer iframe')?.srcdoc.includes('夏夜')", "HTML preview");
+        Program.Report("PASS Windows UI opened a practice project, submitted a request and rendered the page preview.");
+        await c.ExecuteScriptAsync("document.querySelector('#drawer [data-op=close]').click();document.querySelector('.proposal [data-op=diff]').click()");
+        await WaitFor("document.querySelector('#drawer [data-op=approve]')","review");
+        await c.ExecuteScriptAsync("document.querySelector('#drawer [data-op=approve]').click()");
+        await WaitFor("document.querySelector('.proposal [data-op=reveal]') && document.querySelector('#stop').hidden","publication");
+        await Task.Delay(650);
+        string[] results = Directory.GetFiles(Path.Combine(Program.Data, @"UniAI-Data\practice"), "index.html", SearchOption.AllDirectories);
+        if (results.Length!=1 || !File.ReadAllText(results[0]).Contains("<h1>夏夜</h1>")) throw new Exception("Missing approved project file.");
+        Program.Report("PASS Windows UI approved the exact preview and verified the resulting project file.");
+    }
     async void Open(object sender, EventArgs args) {
         try {
             CoreWebView2Environment.SetLoaderDllFolderPath(Program.Runtime);
@@ -235,15 +266,8 @@ internal sealed class DeskWindow : Form {
             };
             view.Source = new Uri(Home);
             if (Program.Test) {
-                for (int i=0; i<100; i++) {
-                    await Task.Delay(250);
-                    if (await c.ExecuteScriptAsync("!!(document.querySelector('#current')?.innerText.trim() && document.querySelector('#text') && document.querySelector('#send'))")=="true") {
-                        Program.Report("PASS Windows WebView2 rendered the connected workspace.");
-                        ExitWhenIdle();
-                        return;
-                    }
-                }
-                throw new Exception("Desktop view did not render a model selector.");
+                await CheckDesktop();
+                ExitWhenIdle();
             }
         } catch (WebView2RuntimeNotFoundException) {
             if (!Program.Test && MessageBox.Show("此电脑缺少 Microsoft Edge WebView2。打开微软官方下载页面吗？安装 Evergreen Runtime 后再打开 UniAI。",
