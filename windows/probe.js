@@ -3,13 +3,27 @@ import {mkdtempSync,mkdirSync,realpathSync} from 'node:fs'
 import {join} from 'node:path'
 import {tmpdir} from 'node:os'
 import {spawnSync} from 'node:child_process'
-import {ensureComponent,specs} from '../src/windows/components.js'
+import assert from 'node:assert/strict'
+import {specs} from '../src/windows/components.js'
 if(process.platform!=='win32'||process.env.GITHUB_ACTIONS!=='true')throw Error('Use a clean Windows hosted runner')
 const root=realpathSync.native(mkdtempSync(join(tmpdir(),'uniai-probe-')))
 const sys=process.env.SystemRoot
+// Resolve all module-level paths only after redirecting the disposable data
+// directory. The same real host and client arguments as the release are used.
+process.env.LOCALAPPDATA=root
+mkdirSync(join(root,'UniAIWebUI-Next'))
+const {DESK}=await import('../src/common.js')
+const {prepareInstallation}=await import('../src/installation.js')
+const {install}=await import('../src/windows/native.js')
+const {accountStatus,helloCodex}=await import('../src/providers/login.js')
+const {createNativeRoot}=await import('../src/providers/native-isolation.js')
+const {startHost,confirmHost}=await import('../src/providers/native-host.js')
+const {AcpSession}=await import('../src/providers/acp.js')
+const {Peer}=await import('../src/providers/peer.js')
+prepareInstallation()
 for(const client of Object.keys(specs)){
   try{
-    const exe=await ensureComponent(join(root,'tools'),client,{download:true})
+    const exe=await install(client,{download:true})
     const cwd=join(root,client)
     mkdirSync(cwd)
     const env={SystemRoot:sys,WINDIR:sys,PATH:join(sys,'System32'),TEMP:cwd,TMP:cwd,HOME:cwd,USERPROFILE:cwd,
@@ -30,6 +44,8 @@ for(const client of Object.keys(specs)){
     }
     console.log(client,'empty profile',r.status,/not (?:logged|signed) in|not authenticated|unauthenticated|no credentials/i.test(r.stdout+r.stderr),info??'')
     if(r.error)throw r.error
+    assert.equal(v.status,0)
+    assert.equal(r.status,client==='grok'?0:1)
     if(client==='gemini'){
       const options=exec(['--no-server','acp','--help'])
       console.log('acp supports sandbox',options.status,(options.stdout+options.stderr).includes('--sandbox'))
@@ -38,6 +54,27 @@ for(const client of Object.keys(specs)){
       const options=exec(['--no-daemon','app-server','--stdio','--help'])
       console.log('app-server accepts stdin',options.status)
     }
+    const account=createNativeRoot({zone:'live',client,root:DESK,project:'subscription',role:'account'})
+    const initial=await accountStatus(account,AbortSignal.timeout(40000))
+    assert.ok(initial===null,'Expected an empty account')
+    console.log('PASS',client,'application confirmed an empty account')
+    const child=startHost(account,account,'connect')
+    const peer=client==='codex'?new Peer(child,'codex'):new AcpSession(child)
+    try{
+      if(client==='codex'){
+        const identity=await helloCodex(peer,account,AbortSignal.timeout(20000))
+        assert.ok(identity===null)
+        const {data}=await peer.rpc('thread/list',{limit:1},15000)
+        assert.equal(data?.length,0)
+      }else{
+        const caps=await peer.initialize(client)
+        assert.ok(caps.sessionCapabilities?.list && (caps.sessionCapabilities.resume || caps.loadSession),'Expected list and resume support')
+        const {sessions}=await peer.rpc('session/list',{},20000)
+        assert.equal(sessions?.length,0)
+      }
+      confirmHost(child,account,account)
+      console.log('PASS',client,'host identity, protocol, independent empty history')
+    }finally{peer.close()}
   }catch(e){
     console.log(client,'verification failed',e.message.slice(0,200))
     process.exitCode=1
