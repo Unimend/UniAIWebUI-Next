@@ -2,13 +2,19 @@
 
 一款本机运行的多智能体工作台。选择项目文件夹，在同一条对话里交代需求。管家可以自己修改副本，也可以安排不同客户端的助手并行工作。你可以随时补充要求，查看每位助手的原文、进度和用量。
 
-[下载 Windows x64 桌面预览版](https://github.com/Unimend/UniAIWebUI-Next/releases/download/v0.4.0-win-preview.1/UniAI-Windows-x64.zip) · [Windows 使用说明](docs/Windows.md) · [发行记录](https://github.com/Unimend/UniAIWebUI-Next/releases)
+[下载 Windows x64 桌面预览版](https://github.com/Unimend/UniAIWebUI-Next/releases/download/v0.4.0-win-preview.2/UniAI-Windows-x64.zip) · [示例工程「今日三件事」](https://github.com/Unimend/UniAIWebUI-Next/releases/download/v0.4.0-win-preview.2/UniAI-Today.zip) · [Windows 使用说明](docs/Windows.md) · [发行记录](https://github.com/Unimend/UniAIWebUI-Next/releases)
 
 ## 第一次使用 Windows 版
 
 完整解压 ZIP，双击 `UniAI.exe`。点击「离线试用」，发送“创建一个名为「夏夜」的网页”。可以先预览，点「审查并写入」，再点「批准写入」。正式成果写入所选工程。聊天和账号放在本机的 `%LOCALAPPDATA%\UniAIWebUI-Next`，换版本不用迁移程序目录。
 
+想试工程工具，请另外解压示例工程，打开其中含有 `package.json` 的文件夹。点右上角「工程工具」可手动测试、构建、验收和预览。示例无需安装依赖。允许管家自己运行检查时，在该工程的「项目权限」里勾选「允许管家主动运行离线工程工具」。运行检查与批准写入分别授权。
+
 需要真实管家时，打开「订阅登录」，按需获取客户端并在官方页面登录。已有订阅是否可用取决于各自的账号和服务。首次运行不需要下载任何模型客户端。
+
+## 用它改进这个项目
+
+把 [Next 源码](https://github.com/Unimend/UniAIWebUI-Next/archive/refs/heads/main.zip)解压到独立目录，打开包含 `package.json` 的那一层。管家可以修改源码副本、运行 Windows 可移植测试、检查应用源码能否打包，再提交改动供你批准。构建新桌面程序仍要在 Windows 上按[开发与打包](docs/开发与打包.md)执行，不能把正在运行的安装目录当工程。
 
 ## 项目设计
 
@@ -25,7 +31,7 @@
 ## 本地运行
 
 - **macOS** 使用 Node.js 24 和本机浏览器。运行 `npm run web` 后打开 [本地工作台](http://127.0.0.1:4397/)。完整工程执行需要与 [锁定清单](src/managed-codex.js) 一致的 Apple Silicon 运行组件。个人安装、会话数据库和验收资料不会随源码分发。
-- **Windows** 桌面试用版使用独立窗口和内置 Node.js。支持文本修改、静态检查和批准写回。工程脚本、依赖安装和 Mac 专用的进程沙箱未移植到 Windows。请从本仓库的 Releases 下载程序。
+- **Windows** 桌面试用版带 Node.js、npm 和只读 Git 组件。在隔离副本里执行测试、构建、预览、Vite 开发服务和网页验收。支持按项目授权、单次锁定依赖安装和匹配本机 Unity 编译环境的 C# 检查。详见[使用说明](docs/Windows.md)。
 
 离线演练使用内置的固定回复，不会消耗订阅。真实客户端需要在本机登录，发送内容会交给对应服务并计入你的用量。请只打开可信项目，首次试用建议新建空目录并保持人工审批。
 

@@ -39,7 +39,7 @@ export function jobEnv(base){
   return {
     SystemRoot:sys,windir:sys,SystemDrive:sys.slice(0,2),ComSpec:cmd,
     HOME:home,HOMEDRIVE:drive,HOMEPATH:home.slice(2),USERPROFILE:home,
-    TEMP:tmp,TMPDIR:tmp,TMP:tmp,APPDATA:home,LOCALAPPDATA:home,
+    TEMP:tmp,TMPDIR:tmp,TMP:tmp,UNIAI_CHECK_TEMP:tmp,APPDATA:home,LOCALAPPDATA:home,
     PATH:[toolsDir(base),join(sys,'System32')].join(';'),PATHEXT:'.COM;.EXE;.BAT;.CMD',
     NODE_OPTIONS:'--preserve-symlinks --preserve-symlinks-main',NODE_DISABLE_COLORS:'1',NO_COLOR:'1',CI:'true',LANG:'en_US.UTF-8',
     npm_config_cache:join(home,'cache'),npm_config_userconfig:join(home,'empty.npmrc'),

@@ -38,9 +38,11 @@ try{
   console.log('PASS AppContainer runs Node and npm in the task tree')
 }finally{task.drop()}
 await projects()
-await iteration()
-await csharp()
-if(process.argv[3])await example(process.argv[3])
+const errors=[]
+for(const check of [iteration,csharp,...(process.argv[3]?[()=>example(process.argv[3])]:[])]){
+  try{await check()}catch(e){console.log('Check failed:',check.name,e.message?.slice(0,500));errors.push(e)}
+}
+if(errors.length)throw errors[0]
 const probe=scratch(primary)
 try{
   await install('codex',{download:true,signal})

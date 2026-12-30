@@ -4,7 +4,8 @@ import {join} from 'node:path'
 import vm from 'node:vm'
 
 function node(...argv){
-  const result=spawnSync(process.execPath,argv,{stdio:'inherit',windowsHide:true})
+  const args=process.platform==='win32'?['--import=./windows/source-scope.js',...argv]:argv
+  const result=spawnSync(process.execPath,args,{stdio:'inherit',windowsHide:true})
   if(result.error)throw result.error
   if(result.status!==0)process.exit(result.status??1)
 }
