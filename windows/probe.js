@@ -69,8 +69,18 @@ for(const client of Object.keys(specs)){
       }else{
         const caps=await peer.initialize(client)
         assert.ok(caps.sessionCapabilities?.list && (caps.sessionCapabilities.resume || caps.loadSession),'Expected list and resume support')
-        const {sessions}=await peer.rpc('session/list',{},20000)
-        assert.equal(sessions?.length,0)
+        confirmHost(child,account,account)
+        // This client requires account authorization even to list a new
+        // profile. Only its precise signed-out refusal is expected here.
+        // No equivalent exception exists in production confirmBlank().
+        try{
+          const {sessions}=await peer.rpc('session/list',{},20000)
+          assert.equal(sessions?.length,0)
+        }catch(error){
+          if(client!=='gemini' || error.code!==-32000 || error.clientStatus!=='login-required')throw error
+          console.log('PASS',client,'ACP initialized and signed-out session/list requires login')
+          continue
+        }
       }
       confirmHost(child,account,account)
       console.log('PASS',client,'host identity, protocol, independent empty history')

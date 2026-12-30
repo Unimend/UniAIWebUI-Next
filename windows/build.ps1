@@ -40,7 +40,7 @@ Write-Host 'PASS compiled desktop for x64'
 if (Test-Path $Zip) { throw 'Move the previous dist archive out of the way first.' }
 [IO.Compression.ZipFile]::CreateFromDirectory($Payload,$Zip,[IO.Compression.CompressionLevel]::Optimal,$true)
 $Hash = (Get-FileHash -LiteralPath $Zip -Algorithm SHA256).Hash.ToLowerInvariant()
-[IO.File]::WriteAllText("$Zip.sha256", "$Hash  $Name.zip" + [Environment]::NewLine, [Text.UTF8Encoding]::new($false))
+[IO.File]::WriteAllText("$Zip.sha256", "$Hash  $Name.zip" + [char]10, [Text.UTF8Encoding]::new($false))
 Write-Host "Zip SHA256 $Hash"
 $Unpack = "$Work\独立 窗口"
 [IO.Compression.ZipFile]::ExtractToDirectory($Zip,$Unpack)
