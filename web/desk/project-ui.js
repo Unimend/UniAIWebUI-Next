@@ -1,7 +1,7 @@
 import {$,esc,icon,button,elapsed,time,status} from '/ui.js'
 
 const operations = {
-  preview:['本机预览','在新标签页打开 · 10 分钟','play'],
+  preview:['本机预览','在新窗口打开 · 10 分钟','play'],
   browser:['浏览器验收','检查桌面与手机画面','check'],
   test:['运行测试','npm test','terminal'],
   build:['构建项目','npm run build','box'],
@@ -42,7 +42,8 @@ export function projectProgress(b) {
 function viewport(link) {
   if(!link || link.expiresAt<=Date.now() || !/^http:\/\/127\.0\.0\.1:\d{1,5}\/\?preview=[a-f0-9]{32}$/.test(link.url))return ''
   return '<section class="project-preview"><div><b>'+(link.dev?'Vite 服务已就绪':'预览已就绪')+'</b><p class="tiny">工程快照 · '+time(link.expiresAt)+' 到期</p></div>'+
-    '<a class="primary" href="'+esc(link.url)+'" target="_blank" rel="noopener noreferrer">'+icon('external')+'打开</a>'+
+    (link.desktop?button('project-show','打开','external','data-job="'+esc(link.id)+'"','primary'):
+      '<a class="primary" href="'+esc(link.url)+'" target="_blank" rel="noopener noreferrer">'+icon('external')+'打开</a>')+
     button('project-close','关闭','','data-job="'+esc(link.id)+'"')+'</section>'
 }
 
@@ -100,6 +101,10 @@ export function createProjectUI({api,command,current,side,showModal,getDrawer,bu
     }
     if(getDrawer()?.thread!==t.id)throw new Error('请先重新打开工程工具')
     if(op==='project-sync')return sync()
+    if(op==='project-show'){
+      await api('open-preview',{thread:t.id,job})
+      return
+    }
     if(op==='project-network'){
       showModal('install','允许这一次联网安装？','<p class="path">'+esc(t.path)+'</p>'+
         '<p>向 npm 公共源请求锁文件中的依赖。这会向软件源透露包名和版本。禁用安装脚本，不改动原工程和日常 npm 配置。</p>'+

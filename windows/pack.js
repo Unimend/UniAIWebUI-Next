@@ -8,7 +8,7 @@ check(target && !lstatSync(target,{throwIfNoEntry:false}),'请指定新的打包
 mkdirSync(target,{recursive:true})
 const source=files.filter(p=>p.startsWith('web/desk/') ||
   (p.startsWith('src/') && /\.(m?js)$/.test(p) && !/^src\/(web|daemon|verify-bundle)\.js$/.test(p)))
-source.push(...['clients.json','components.js','executor.js','front.js','host.js','native.js','process.js','dev.js','registry.js','git.js','jobs.js','shell.js'].map(n=>'src/windows/'+n))
+source.push(...['clients.json','components.js','executor.js','front.js','host.js','native.js','process.js','dev.js','webview.js','registry.js','git.js','git-reader.mjs','jobs.js','shell.js'].map(n=>'src/windows/'+n))
 for(const file of source){
   const from=join(ROOT,file),to=join(target,'app',file)
   check(lstatSync(from).isFile() && !file.includes('..'),'发布清单不符')

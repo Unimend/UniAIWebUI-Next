@@ -61,7 +61,7 @@ const quote=JSON.stringify
 function codexMxc(base,bin,kind,args,extra){
   const tools=toolsDir(base),config=mkdtempSync(join(base,'policy-'))
   const work=join(base,'work')
-  const exe=join(tools,{node:'node.exe',git:'git/cmd/git.exe',unity:'unity/NetCoreRuntime/dotnet.exe'}[kind])
+  const exe=join(tools,{node:'node.exe',unity:'unity/NetCoreRuntime/dotnet.exe'}[kind])
   const env={...jobEnv(base),...extra,CODEX_HOME:config,CODEX_SQLITE_HOME:config}
   const grants=[[':minimal','read'],[process.env.SystemRoot,'read'],[tools,'read'],[work,'write'],[join(base,'home'),'write'],[join(base,'tmp'),'write']]
   const policy=['default_permissions = "uniai"','approval_policy = "never"','check_for_update_on_startup = false',

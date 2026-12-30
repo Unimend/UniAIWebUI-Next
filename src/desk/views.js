@@ -204,6 +204,11 @@ export async function handle(rt, req) {
   if (req.op === 'command') return rt.command(req.body)
   const {store} = rt
   const t = store.thread(req.thread)
+  if(req.op==='open-preview'){
+    const current=rt.projectJobs?.preview.get(t.id)
+    check(process.platform==='win32'&&t.path&&current&&current.id===req.job,'预览已关闭或过期')
+    return (await import('../windows/webview.js')).showPreview(current)
+  }
   if(req.op==='project-tools'){
     check(t.path && rt.projectJobs,'当前对话未绑定工程')
     return rt.projectJobs.inspect(t.id)

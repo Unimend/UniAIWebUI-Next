@@ -65,7 +65,7 @@ export class ProjectJobs {
     const rows=this.store.rows('SELECT * FROM project_runs WHERE thread=? ORDER BY started DESC,rowid DESC LIMIT 12',thread)
     const current=this.preview.get(thread)
     return {jobs:rows.map(({id,started,state,result})=>({id,started,state,...JSON.parse(result)})),
-      ...(current?.expiresAt>Date.now() && current.alive?.()!==false?{preview:{url:current.url,expiresAt:current.expiresAt,id:current.id,...(current.dev?{dev:true}:{})}}:{})}
+      ...(current?.expiresAt>Date.now() && current.alive?.()!==false?{preview:{...(process.platform==='win32'?{desktop:true}:{}),url:current.url,expiresAt:current.expiresAt,id:current.id,...(current.dev?{dev:true}:{})}}:{})}
   }
   async stopPreview(thread){
     const current=this.preview.get(thread)

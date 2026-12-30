@@ -1,7 +1,7 @@
 import {join} from 'node:path'
 import {constants,copyFileSync,lstatSync,mkdirSync,readdirSync,realpathSync} from 'node:fs'
 import {setImmediate} from 'node:timers/promises'
-import {check,directory} from '../common.js'
+import {check,directory,ROOT,RUNTIME} from '../common.js'
 import {prepareTools,trustedFile,selectBackend,captured} from './process.js'
 
 // The only repository data available to Git is a throwaway read-only view.
@@ -36,25 +36,13 @@ async function metadata(root,dir,signal){
   mkdirSync(join(dir,'refs'),{recursive:true})
 }
 export async function gitJob(base,job,signal){
-  const tools=join(base,'tools'),git=join(tools,'repository'),bin=join(tools,'git','cmd')
+  const tools=join(base,'tools'),file=join(tools,'git-reader.mjs')
   if(!lstatSync(tools,{throwIfNoEntry:false})){
-    const root=join(process.env.ProgramFiles,'Git')
-    const src=['mingw64','ucrt64','clang64'].map(p=>join(root,p,'bin')).find(p=>lstatSync(join(p,'git.exe'),{throwIfNoEntry:false})?.isFile())
-    check(src,'请先在标准目录安装 64 位 Git for Windows')
-    directory(src)
-    prepareTools(base,{node:false,npm:false})
-    mkdirSync(bin,{recursive:true})
-    for(const file of readdirSync(src))if(/^(?:git\.exe|[^/\\]+\.dll)$/i.test(file)){
-      copyFileSync(trustedFile(join(src,file)),join(bin,file),constants.COPYFILE_EXCL)
-    }
-    await metadata(job.gitDir,git,signal)
+    prepareTools(base,{npm:false})
+    for(const name of ['git.cjs','diff.cjs'])copyFileSync(trustedFile(join(RUNTIME,'reader',name)),join(tools,name),constants.COPYFILE_EXCL)
+    copyFileSync(trustedFile(join(ROOT,'src','windows','git-reader.mjs')),file,constants.COPYFILE_EXCL)
+    await metadata(job.gitDir,join(tools,'repository'),signal)
   }
-  const work=join(base,'work')
-  const env={GIT_OPTIONAL_LOCKS:'0',GIT_TERMINAL_PROMPT:'0',GIT_CONFIG_GLOBAL:join(tools,'empty.gitconfig'),
-    GIT_CONFIG_NOSYSTEM:'1',GIT_DIR:git,GIT_WORK_TREE:work,GIT_NO_REPLACE_OBJECTS:'1',GIT_LITERAL_PATHSPECS:'1'}
-  const args=['--no-pager','--no-optional-locks','-c','core.hooksPath='+join(tools,'empty-hooks'),'-c','core.fsmonitor=false',
-    '-c','core.preloadIndex=false','-c','core.autocrlf=true','-c','core.untrackedCache=false','-c','diff.renames=false',
-    ...(job.kind==='git-status'?['status','--porcelain=v1','-z','--no-renames','--ignore-submodules=all','--untracked-files=all','--']:
-    ['diff','--no-ext-diff','--no-textconv','--no-renames','--ignore-submodules=all','--numstat','-z',...(job.cached?['--cached']:[]),'--'])]
-  return captured(await selectBackend(base,'git',args,env,signal),signal,25000,512*1024)
+  const args=[file,job.kind,job.cached?'index':'work']
+  return captured(await selectBackend(base,'node',args,{},signal),signal,25000,512*1024)
 }

@@ -9,6 +9,6 @@ $Runtime=Join-Path $Payload 'UniAI-Runtime'
 if($LASTEXITCODE){throw "Missing application payload"}
 [void][IO.Directory]::CreateDirectory($Runtime)
 Copy-Item "$NodeDir\node.exe" $Runtime
-& "$PSScriptRoot\engine.ps1" -Runtime $Runtime -NodeDir $NodeDir
+& "$PSScriptRoot\engine.ps1" -Runtime $Runtime -NodeDir $NodeDir -Sdk $Sdk
 & "$Runtime\node.exe" windows/engine-check.js $Payload
 if($LASTEXITCODE){throw "Windows sandbox check failed."}

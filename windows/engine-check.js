@@ -22,7 +22,6 @@ const {install}=await load('windows/native')
 const signal=AbortSignal.timeout(480000)
 const primary=chooseProject(project)
 console.log('Windows version',release())
-console.log('Git location',execFileSync('git',['--exec-path'],{encoding:'utf8'}).trim())
 const task=scratch(primary)
 try{
   const tools=prepareTools(task.base)

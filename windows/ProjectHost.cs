@@ -133,7 +133,6 @@ internal static class ProjectHost {
             string relative;
             switch(args[0]){
                 case "node": relative="node.exe";break;
-                case "git": relative=@"git\cmd\git.exe";break;
                 case "unity": relative=@"unity\NetCoreRuntime\dotnet.exe";break;
                 default: throw new Exception("Unknown project operation.");
             }

@@ -1,4 +1,5 @@
-param([Parameter(Mandatory=$true)][string]$Runtime,[Parameter(Mandatory=$true)][string]$NodeDir)
+param([Parameter(Mandatory=$true)][string]$Runtime,[Parameter(Mandatory=$true)][string]$NodeDir,[string]$Sdk)
+Copy-Item "$Sdk\reader" "$Runtime\reader" -Recurse
 $ErrorActionPreference='Stop'
 $Compiler = "$env:SystemRoot\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
 & $Compiler /nologo /target:exe /platform:x64 /codepage:65001 /optimize+ /r:System.dll /r:System.Core.dll "/out:$Runtime\ProjectHost.exe" windows\ProjectHost.cs
