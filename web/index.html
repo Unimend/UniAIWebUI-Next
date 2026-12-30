@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>夜航 · UniAI</title>
+  <link rel="stylesheet" href="/style.css">
+  <script type="module" src="/app.js"></script>
+</head>
+<body>
+  <header><div class="brand"><span class="mark" aria-hidden="true">◒</span> UniAI <span class="slash">/</span> <span>本地工作台</span></div><div class="right"><span id="health">正在连接</span><select aria-label="查看批次" id="runs"></select></div></header>
+  <main>
+    <div class="intro">
+      <div><div class="eyebrow" id="source"></div><h1>夜航 <span>观星时刻表</span></h1></div>
+      <span id="status" role="status"></span>
+    </div>
+    <div class="layout">
+      <div class="report">
+        <section><h2>管家与助手 <span id="elapsed"></span></h2>
+          <div class="grid labels"><span>角色</span><span>回执</span><span>Token</span><span>响应耗时</span></div>
+          <div id="roles"></div>
+          <div id="totals"></div>
+          <div id="wait"></div>
+        </section>
+        <section><h2>执行记录 <span id="count"></span></h2><div id="history"></div></section>
+      </div>
+      <div class="preview">
+        <section>
+          <h2>网页预览 <a id="open" rel="noopener" target="_blank" hidden>单独打开 ↗</a></h2>
+          <div id="tabs"></div>
+          <iframe title="只读网页样例" sandbox="" hidden></iframe>
+          <p id="empty">等待开发副本</p>
+          <div id="hash"></div>
+        </section>
+        <section id="memory"></section>
+      </div>
+    </div>
+    <footer>只读工作台　·　关闭页面不会中断任务　·　耗时按各角色的提示响应统计</footer>
+  </main>
+  <dialog><div class="dialogTop"><h2 id="roleName"></h2><button id="close" aria-label="关闭">×</button></div><div id="details"></div></dialog>
+</body>
+</html>

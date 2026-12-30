@@ -1,0 +1,28 @@
+{
+  "name": "uniai-webui-next",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "probe": "node src/cli.js probe",
+    "demo:finder": "node test/desk/finder.mac.js --keep-sample",
+    "demo": "node src/cli.js offline --approve-sample",
+    "prepare-sample": "node src/cli.js offline",
+    "live": "node src/cli.js gemini",
+    "web": "node src/web.js",
+    "setup:grok": "node scripts/setup-grok.js",
+    "test": "node --test test/*.test.js test/desk/*.test.js",
+    "test:mac": "node --test test/*.mac.js test/desk/*.mac.js",
+    "migrate:layout": "node scripts/migrate-layout.js",
+    "release:mac": "node scripts/package-mac.js",
+    "verify:bundle": "node src/verify-bundle.js",
+    "test:gemini-offline": "node --test test/desk/antigravity-offline.mjs",
+    "test:bundle": "node --test test/desk/managed-codex.test.js test/desk/managed-native.mac.js test/desk/bundled-flow.mac.js",
+    "verify": "node src/verify.js",
+    "verify:desk": "node src/verify-desk.js",
+    "verify:subscriptions": "node src/verify-subscriptions.js",
+    "runtime": "node src/daemon.js"
+  }
+}

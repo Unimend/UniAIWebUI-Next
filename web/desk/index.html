@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="uniai-workspace" content="__UNIAI_WORKSPACE__">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <title>UniAI · 本地工作台</title>
+  <link rel="stylesheet" href="/desk.css">
+  <link rel="stylesheet" href="/desk-extra.css">
+  <link rel="stylesheet" href="/attachments.css">
+  <link rel="stylesheet" href="/global-search.css">
+  <link rel="stylesheet" href="/project-ui.css">
+  <script type="module" src="/desk.js"></script>
+</head>
+<body>
+  <aside id="rail">
+    <div class="brand"><span data-icon="brand"></span>UniAI<button aria-label="收起侧栏" data-op="sidebar" data-icon="panel"></button></div>
+    <nav>
+      <button data-op="new"><span data-icon="new"></span>新对话<kbd>⌘ N</kbd></button>
+      <button data-op="global-search" aria-keyshortcuts="Meta+K Control+K"><span data-icon="search"></span>搜索对话<kbd>⌘ K</kbd></button>
+      <button data-op="open"><span data-icon="folderPlus"></span>打开项目</button>
+      <button data-op="outputs"><span data-icon="archive"></span>产出</button>
+      <button data-op="archives" id="archives" hidden><span data-icon="folder"></span>访达档案</button>
+      <button data-op="subscriptions" id="accounts" hidden><span data-icon="account"></span>订阅登录<small></small></button>
+    </nav>
+    <div class="recent">
+      <div class="label">项目<button data-op="open" aria-label="添加项目" data-icon="plus"></button></div>
+      <div id="projects"></div>
+      <div class="label">独立对话</div>
+      <div id="chats"></div>
+    </div>
+    <div class="rail-bottom">
+      <a id="proof" href="/proof" target="_blank" rel="noopener" hidden><span data-icon="branch"></span>春潮 · 真实协作<span data-icon="external"></span></a>
+      <a id="night" hidden href="/night" target="_blank" rel="noopener"><span data-icon="archive"></span>夜航 · 首轮验收<span data-icon="external"></span></a>
+      <div class="connection"><i id="lamp"></i><span id="health">正在连接</span><button data-op="help" aria-label="使用说明" data-icon="help"></button></div>
+    </div>
+  </aside>
+  <button id="shade" data-op="sidebar" aria-label="收起导航" hidden></button>
+  <main>
+    <header>
+      <button id="sidebar" aria-label="展开侧栏" data-op="sidebar" data-icon="panel"></button>
+      <div class="headline"><b id="title">新对话</b><span id="type"></span></div>
+      <div id="tools"></div>
+    </header>
+    <div class="scroll" id="scroll">
+      <div id="feed" class="column" aria-label="对话记录"></div>
+    </div>
+    <div class="entry column">
+      <button data-op="bottom" id="bottom" aria-label="滚到最新消息" data-icon="down" hidden></button>
+      <div id="thread-alerts" hidden></div>
+      <div id="composer">
+        <div id="target" hidden></div>
+        <div id="draft-attachments" aria-live="polite" hidden></div>
+        <input type="file" id="attachment-picker" hidden multiple accept="image/png,image/jpeg,image/webp,text/plain,.txt,.md,.mdx,.csv,.tsv,.log,.json,.jsonl,.yml,.yaml,.toml,.ini,.xml,.html,.htm,.css,.sass,.scss,.less,.vue,.svelte,.js,.mjs,.cjs,.jsx,.ts,.mts,.cts,.tsx,.py,.rb,.sh,.bat,.ps1,.sql,.java,.rs,.go,.cs,.cpp,.c,.h,.hpp,.swift,.kt,.dart,.lua,.php,.diff,.patch,.shader,.hlsl,.glsl,.asmdef">
+        <textarea autocomplete="off" id="text" aria-label="消息" rows="1" placeholder="输入消息…"></textarea>
+        <div class="bar">
+          <button data-op="open" aria-label="选择本机项目" title="选择本机项目" data-icon="folderPlus"></button>
+          <button type="button" id="add-attachment" aria-label="添加图片或文件" title="添加图片或文件">
+            <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="m20 11-8.7 8.7a5.8 5.8 0 1 1-8.2-8.2l9-9a4 4 0 1 1 5.7 5.7l-9 9a2.1 2.1 0 0 1-3-3l8.4-8.4"/></svg>
+          </button>
+          <div class="model">
+            <button id="current" data-op="models" aria-label="选择客户端" aria-expanded="false"></button>
+            <div id="choices" class="panel" hidden></div>
+          </div>
+          <button data-op="client-options" aria-label="模型与思考档位" id="parameters" hidden></button>
+          <span id="hint"></span>
+          <button id="stop" aria-label="停止本批" title="停止本批" data-op="stop" data-icon="stop" hidden></button>
+          <button id="send" aria-label="发送消息" title="发送" data-op="send" data-icon="up" disabled></button>
+        </div>
+      </div>
+      <footer id="foot">Enter 发送　·　Shift + Enter 换行</footer>
+    </div>
+  </main>
+  <section id="drawer" hidden>
+    <div class="drawer-top"><h2 id="drawer-title"></h2><button data-op="close" aria-label="关闭详情" data-icon="close"></button></div>
+    <div id="drawer-content"></div>
+  </section>
+  <dialog id="modal">
+    <div class="drawer-top"><h2></h2><button data-op="dismiss" aria-label="关闭弹窗" data-icon="close"></button></div>
+    <div id="dialog-content"></div>
+    <div id="dialog-error" role="alert"></div>
+  </dialog>
+  <div role="status" id="toast" hidden></div>
+</body>
+</html>

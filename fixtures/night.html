@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>夜航 · 川西观星手册</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#0b101d;color:#f3f3eb;font:16px/1.65 -apple-system,"PingFang SC",sans-serif}
+main{max-width:1140px;margin:auto;padding:0 6% 48px}
+header,footer,.row{display:flex;align-items:center;justify-content:space-between}
+header,footer{font-size:12px;letter-spacing:.16em;color:#a5b2c5}
+header{padding:28px 0;border-bottom:1px solid #ffffff22}
+b{color:#efeedd;font-size:17px}
+.hero{display:flex;align-items:center;position:relative;min-height:450px;margin:20px 0}
+.sky{width:min(45vw,440px);aspect-ratio:1;position:absolute;right:0;border-radius:50%;overflow:hidden;background:radial-gradient(circle at 52% 85%,#ecac76 0%,#664a73 24%,#24355c 50%,#101d35 75%);box-shadow:inset 0 0 0 1px #ffffff2b}
+.sky:before,.sky:after{content:"";position:absolute;inset:0}
+.sky:before{background:radial-gradient(circle,#fff 0.8px,transparent 1px) 11px 24px/53px 67px,radial-gradient(circle,#ffffffaa .7px,transparent 1px) 0 0/37px 83px;transform:rotate(-17deg) scale(1.3)}
+.sky:after{background:linear-gradient(163deg,#576180,#1f273f 68%,#11182b 80%);clip-path:polygon(0 65%,13% 58%,29% 70%,52% 48%,62% 60%,71% 54%,100% 70%,100% 100%,0 100%)}
+.moon{position:absolute;left:60%;top:24%;width:11%;aspect-ratio:1;border-radius:50%;box-shadow:-8px 6px 0 1px #ffefc4;transform:rotate(-23deg)}
+.copy{position:relative;z-index:1}
+small,time,.no{font:12px ui-monospace,monospace;color:#f4be8f;letter-spacing:.14em}
+h1{font-size:clamp(54px,6.4vw,84px);letter-spacing:-.06em;line-height:1.1;margin:20px 0}
+p{color:#abb7cc;font-size:15px}
+a{display:inline-block;margin-top:20px;padding:11px 22px;border-radius:40px;text-decoration:none;color:#161623;background:#ffd2a5;font-weight:600;font-size:14px}
+a:hover,a:focus{background:#ffead6}
+h2{font-size:20px;font-weight:500;letter-spacing:.05em}
+.row{border-top:1px solid #ffffff22;padding:19px 0;gap:20px}
+.row span{flex:1}
+.row em{font-style:normal;color:#a8b5cb;font-size:14px}
+time{font-size:16px;width:78px}
+footer{margin-top:32px;font-size:11px}
+@media(max-width:700px){.hero{flex-direction:column-reverse;align-items:flex-start;padding:8px 0 28px}.sky{position:relative;width:75%;align-self:center;margin:0 0 12px}.row{gap:8px}.row em{font-size:12px}.row span{font-size:14px}time{width:60px;font-size:14px}h1{font-size:48px}header,footer{letter-spacing:.06em}}
+</style>
+</head>
+<body>
+<main>
+<header><b>✳　夜航</b><span>野外观测手册　/　01</span></header>
+<section class="hero">
+<div class="copy">
+<small>30° 35′ N　·　101° 30′ E</small>
+<h1>等银河升起</h1>
+<p>在川西的山脊上，给眼睛二十分钟适应黑暗。</p>
+<a href="#schedule">查看观星时刻　↓</a>
+</div>
+<div class="sky" aria-hidden="true"><div class="moon"></div></div>
+</section>
+<section id="schedule">
+<h2>今夜观测计划</h2>
+<div class="row"><time>20:30</time><span>落日余晖</span><em>山脊向西 · 肉眼</em></div>
+<div class="row"><time>21:10</time><span>寻找北斗</span><em>面向正北 · 肉眼</em></div>
+<div class="row"><time>23:40</time><span>银河巡游</span><em>东南天空 · 双筒镜</em></div>
+</section>
+<footer><span>夜航　/　概念样页</span><span>时间仅作演示</span></footer>
+</main>
+</body>
+</html>

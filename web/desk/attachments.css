@@ -1,0 +1,33 @@
+.attachment-list{display:flex;align-items:center;gap:7px;flex-wrap:wrap;max-width:100%;margin:0 3px 6px}
+.attachment-history{justify-content:flex-end;margin:0 0 8px}
+.attachment-card{display:flex;align-items:center;min-width:0;max-width:100%;background:#29292d;border:1px solid #3c3c40;border-radius:12px}
+.attachment-card button:first-child{min-width:0;max-width:220px;min-height:46px;justify-content:flex-start;text-align:left;gap:9px;padding:6px 10px}
+.attachment-card button[data-file-action=remove]{flex:none;margin-right:3px;color:var(--muted);min-width:26px;min-height:26px;border-radius:50%;padding:4px}
+.attachment-card button[data-file-action=remove] svg{width:15px;height:15px}
+.attachment-card img{flex:none;width:38px;height:38px;object-fit:cover;border-radius:7px}
+.attachment-card span{display:grid;min-width:0;line-height:1.45}
+.attachment-card strong,.attachment-card small{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.attachment-card strong{font-size:13px;font-weight:500}
+.attachment-card small{font-size:11px}
+.attachment-hint{font-size:11px;color:var(--muted);margin:4px 6px 7px}
+.attachment-content img{display:block;max-width:100%;max-height:62dvh;object-fit:contain;margin-inline:auto}
+.attachment-content pre{overflow:auto;max-height:58dvh}
+.attachment-content .line-bar{justify-content:space-between;margin-top:10px}
+.attachment-content a.outline{font-size:13px;color:inherit;text-decoration:none;border:1px solid #46464a;border-radius:10px;padding:7px 13px}
+.attachment-content a.outline:hover,.attachment-content a.outline:focus-visible{background:#323236}
+#modal[data-kind=attachment] h2{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#modal[data-kind=attachment]{width:min(92vw,940px)}
+#draft-attachments{max-height:min(22dvh,172px);overflow:auto;overscroll-behavior:contain}
+#composer.dropping-files{border-color:#94b4ec;box-shadow:0 0 0 3px #94b4ec28}
+@media(max-width:600px){
+  #draft-attachments .attachment-list{flex-wrap:nowrap;overflow-x:auto;overscroll-behavior:contain;max-width:100%;padding-bottom:4px}
+  #draft-attachments .attachment-card{flex-shrink:0;max-width:180px}
+  .bar #current{padding-inline:5px;max-width:100%;justify-content:flex-start;white-space:nowrap;overflow:hidden}
+  .bar #parameters{max-width:23vw;padding-inline:3px}
+  .bar button[data-op=open],.bar #add-attachment{padding-inline:6px}
+  #add-attachment:disabled{display:none}
+}
+@media(max-width:360px){
+  .bar #current svg,.bar #current .dot{display:none}
+  #choices{max-width:calc(100vw - 72px)}
+}

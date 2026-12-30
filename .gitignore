@@ -1,0 +1,40 @@
+# Local installations and per-user state
+.local/
+node_modules/
+.DS_Store
+Thumbs.db
+desktop.ini
+UniAI 档案/
+UniAI-Data/
+UniAI-Runtime/
+dist/
+.engine/
+.cache/
+coverage/
+*.exe
+*.dll
+*.zip
+*.log
+*.sqlite*
+*.db
+*.db-*
+*.sock
+*.pid
+.env
+.env.*
+**/auth.json
+*.pem
+*.key
+*.pfx
+*.p12
+
+# The public tree includes only reviewed reference material.
+docs/*
+!docs/管家自主编排.md
+!docs/工程工具与自动审批.md
+!docs/交接与长期记忆.md
+!docs/Windows.md
+!docs/macOS.md
+!docs/architecture.md
+!docs/开发与打包.md
+!docs/images/
