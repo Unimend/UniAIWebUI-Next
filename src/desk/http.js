@@ -15,7 +15,7 @@ const names = new Map([['/','index.html'],['/proof','index.html'],
 
 // The same origin, cursor stream, payload checks and static asset list apply
 // to the browser on macOS and to the private WebView on Windows.
-export function deskWeb({port,workspace,notifications,ensureRuntime,send,authorize}) {
+export function deskWeb({port,workspace,notifications,ensureRuntime,send:sendRuntime,authorize}) {
   return createServer(async (req,res) => {
     res.setHeader('Cache-Control','no-store')
     res.setHeader('X-Content-Type-Options','nosniff')
@@ -38,7 +38,7 @@ export function deskWeb({port,workspace,notifications,ensureRuntime,send,authori
           return reply(res,null,new Error('本页与当前工作台不匹配。请保留草稿并重新打开对应的工作台。'),409)
         }
         const data = await readBody(req)
-        if (pathname === '/api') return relay(res,data,ensureRuntime,send)
+        if (pathname === '/api') return relay(res,data,ensureRuntime,sendRuntime)
         check(req.url === '/events' && req.headers.accept === 'text/event-stream' &&
           data && typeof data === 'object' && !Array.isArray(data) && !Object.keys(data).length,'订阅请求无效')
         return streamCursors(res,notifications)
