@@ -199,7 +199,7 @@ async function iteration(){
       if(step==='manager')reply=work({tools:['test']})
       else if(step==='decide'&&steps.length===2){
         assert.equal(data.toolResults[0]?.ok,false)
-        assert.match(data.toolResults[0].output,/preview label/)
+        assert.ok(data.toolResults[0].output.includes('preview label'),'Expected the failing label test')
         reply=work({files:[{path:name,edits:[change]}],tools:['test','build'],onPass:'submit'})
       }else if(data.delivery?.receipt)reply={answer:'已完成并核验',receipt:data.delivery.receipt}
       else throw new Error('Unexpected manager step: '+step)
@@ -216,7 +216,7 @@ async function iteration(){
     const ready=await rt.wait(batch)
     if(ready.state!=='approval'){
       console.log('Source iteration:',ready.state,ready.error,steps)
-      for(const item of ready.tools??[])console.log(item.tool,item.ok,item.output.slice(0,950),item.output.slice(-450))
+      for(const item of ready.tools??[])console.log(item.tool,item.ok,item.output.slice(0,210),item.output.slice(-1650))
     }
     assert.equal(ready.state,'approval')
     assert.deepEqual(ready.tools.map(t=>[t.tool,t.ok]),[['test',false],['test',true],['build',true]])

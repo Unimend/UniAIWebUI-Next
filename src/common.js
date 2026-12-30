@@ -15,7 +15,12 @@ function dataRoot() {
   if (!windows) return join(INSTALL,'UniAI-Data')
   const base=process.env.LOCALAPPDATA
   check(base && isAbsolute(base) && /^[A-Za-z]:[\\/]/.test(base),'缺少本机用户数据目录')
-  return join(realpathSync.native(base),'UniAIWebUI-Next','UniAI-Data')
+  // Offline imports (tests, source packaging) only calculate a path. They
+  // must not open the desktop's real profile or enumerate its ancestors.
+  // The actual desktop and its front process always resolve the known
+  // folder, and installation checks verify each directory before use.
+  const profile=process.env.UNIAI_DESKTOP==='1'?realpathSync.native(base):base
+  return join(profile,'UniAIWebUI-Next','UniAI-Data')
 }
 export const LOCAL = dataRoot()
 export const DESK = join(LOCAL,'database')
