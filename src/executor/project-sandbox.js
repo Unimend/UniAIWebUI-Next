@@ -67,9 +67,9 @@ function sandbox({base,bin,gitDir,npm,script,online,unityRoot,dev}) {
 export function diagnostic(text,redactions=[]) {
   let result=stripVTControlCharacters(text).replace(/[\0-\x08\x0b-\x1f\x7f]/g,' ')
   for(const path of redactions)if(path)result=result.replaceAll(path,'.')
-  const clean=result.replace(/-----BEGIN [^\n]*PRIVATE KEY-----[\s\S]*?(?:-----END [^\n]*PRIVATE KEY-----|$)/g,'〔已隐藏密钥〕')
+  const clean=result.replace(/-{5}BEGIN [^\n]*PRIVATE KEY-{5}[\s\S]*?(?:-{5}END [^\n]*PRIVATE KEY-{5}|$)/g,'〔已隐藏密钥〕')
     .split('\n').map(line=>
-    /(?:BEGIN .*PRIVATE KEY|(?:password|keychain|api[_-]?key|access[_-]?token|secret|authorization|_authToken|bearer)\s*["']?[:= ]|\b(?:sk-|gh[pousr]_|github_pat_)[\w-]{10}|:\/\/[^/\s]+@)/i.test(line)?
+    /(?:BEGIN .*PRIVATE KEY|(?:password|keychain|api[_-]?key|access[_-]?token|secret|authorization|[_-]auth[_-]?token|bearer)\s*["']?[:= ]|\b(?:sk-|gh[pousr]_|github_pat_)[\w-]{10}|:\/\/[^/\s]+@)/i.test(line)?
       '〔已隐藏可能包含私密信息的诊断行〕':line).join('\n').trim()
   if(clean.length<=12000)return clean
   return (clean.slice(0,3200)+'\n〔中间输出已省略〕\n'+clean.slice(-8700)).toWellFormed()

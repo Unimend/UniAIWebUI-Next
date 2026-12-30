@@ -1,6 +1,7 @@
 import {execFileSync} from 'node:child_process'
-import {join} from 'node:path'
-import {mkdirSync,mkdtempSync,realpathSync,existsSync,readdirSync,writeFileSync,readFileSync} from 'node:fs'
+import {randomUUID} from 'node:crypto'
+import {dirname,join} from 'node:path'
+import {copyFileSync,appendFileSync,mkdirSync,mkdtempSync,realpathSync,existsSync,readdirSync,writeFileSync,readFileSync} from 'node:fs'
 import {pathToFileURL} from 'node:url'
 import assert from 'node:assert/strict'
 import {release} from 'node:os'
@@ -37,6 +38,7 @@ try{
   console.log('PASS AppContainer runs Node and npm in the task tree')
 }finally{task.drop()}
 await projects()
+await iteration()
 const probe=scratch(primary)
 try{
   await install('codex',{download:true,signal})
@@ -158,4 +160,72 @@ async function render(ok){
     assert.ok(negative.metrics.every(s=>s.fault===3))
     console.log('PASS WebView2 accepts real button changes and rejects wrong expectations')
   }finally{await preview.close()}
+}
+
+// Use the packaged Runtime, real Windows runner and publisher. Only the AI's
+// structured replies are scripted, with no subscription, external prompt or
+// access to a user's working clone. Exercise an actual red/green source edit.
+async function iteration(){
+  const {Runtime}=await load('desk/runtime')
+  const folder=join(local,'源代码 副本')
+  const tracked=execFileSync('git',['ls-files','-z'],{encoding:'utf8'}).split('\0').filter(Boolean)
+  for(const file of tracked){
+    if(!/^(?:src\/|web\/|docs\/|scripts\/|test\/|windows\/|package\.json$|README\.md$)/.test(file))continue
+    const output=join(folder,file)
+    mkdirSync(dirname(output),{recursive:true})
+    copyFileSync(file,output)
+  }
+  const name='web/desk/project-ui.js'
+  const before=readFileSync(join(folder,name),'utf8')
+  const change={from:"'本机预览'",to:"'打开网页预览'"}
+  assert.ok(before.includes(change.from))
+  appendFileSync(join(folder,'test/desk/windows-engine.test.js'),[
+    '',"import {readFileSync} from 'node:fs'",
+    'test("preview label",()=>assert.ok(readFileSync("web/desk/project-ui.js","utf8").includes('+JSON.stringify(change.to)+')))',
+    ''
+  ].join('\n'))
+  const steps=[]
+  const rt=new Runtime({
+    root:join(local,'source-iteration'),practice:join(local,'practice'),archive:false,
+    catalog:()=>[{id:'alpha',available:true}],
+    open:()=>({id:randomUUID(),model:'offline',canSteer:()=>false,close(){},async ask(input,{data,step,onText}){
+      steps.push(step)
+      const work=body=>({action:'work',summary:'调整预览入口',...body})
+      let reply
+      if(step==='manager')reply=work({tools:['test']})
+      else if(step==='decide'&&steps.length===2){
+        assert.equal(data.toolResults[0]?.ok,false)
+        assert.match(data.toolResults[0].output,/preview label/)
+        reply=work({files:[{path:name,edits:[change]}],tools:['test','build'],onPass:'submit'})
+      }else if(data.delivery?.receipt)reply={answer:'已完成并核验',receipt:data.delivery.receipt}
+      else throw new Error('Unexpected manager step: '+step)
+      const text=JSON.stringify(reply)
+      onText(text)
+      return {text,tokens:null,cached:null}
+    }})
+  })
+  const run=body=>rt.command({key:randomUUID(),...body})
+  try{
+    const {thread}=run({op:'open',client:'alpha',path:folder})
+    run({op:'permission',thread,permission:'confirm',approvalMode:'manual',projectTools:true,collaborators:[]})
+    const {batch}=run({op:'send',thread,client:'alpha',text:'修改预览入口文案，运行离线测试并构建源程序'})
+    const ready=await rt.wait(batch)
+    if(ready.state!=='approval'){
+      console.log('Source iteration:',ready.state,ready.error,steps)
+      for(const item of ready.tools??[])console.log(item.tool,item.ok,item.output.slice(0,950),item.output.slice(-450))
+    }
+    assert.equal(ready.state,'approval')
+    assert.deepEqual(ready.tools.map(t=>[t.tool,t.ok]),[['test',false],['test',true],['build',true]])
+    assert.match(ready.tools[2].output,/PASS Windows app source build/)
+    assert.equal(readFileSync(join(folder,name),'utf8'),before)
+    run({op:'approve',thread,batch,revision:ready.proposal.revision})
+    const result=await rt.wait(batch)
+    assert.equal(result.state,'done')
+    assert.equal(readFileSync(join(folder,name),'utf8'),before.replace(change.from,change.to))
+    assert.equal(readFileSync(name,'utf8'),before)
+    assert.equal(existsSync(join(folder,'dist')),false)
+    console.log('PASS independent source iteration: scripted manager, real failing test, candidate repair, portable tests, source build, manual approval, write and readback')
+    console.log(ready.tools[1].output.slice(-240))
+    console.log(ready.tools[2].output.slice(-240))
+  }finally{await rt.close()}
 }

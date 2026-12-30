@@ -66,7 +66,7 @@ export const privateText=body=>{
       i=end-512
       if(/[\udc00-\udfff]/.test(text[i]))i--
     }
-    return /(?:_authToken|BEGIN [A-Z ]+ PRIVATE KEY|https?:\/\/[^\s"/:@]+:[^\s"/]+@)/i.test(text)
+    return /(?:[_-]auth[_-]?token|BEGIN [A-Z ]+ PRIVATE KEY|https?:\/\/[^\s"/:@]+:[^\s"/]+@)/i.test(text)
   }catch{return true}
 }
 
