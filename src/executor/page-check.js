@@ -49,23 +49,30 @@ export async function checkPage(url,signal,steps=[]){
   const match=/^http:\/\/127\.0\.0\.1:(\d{4,5})\/\?preview=[a-f0-9]{32}$/.exec(url)
   check(match && +match[1]>1024 && +match[1]<=65535,'仅可检查本次工作台生成的临时预览')
   signal.throwIfAborted()
-  const {dir,target}=await executable()
+  const windows=process.platform==='win32'
+  const engine=windows?'Edge WebView2':'WebKit'
+  const runtime=windows?null:await executable()
   signal.throwIfAborted()
-  try {
+  async function inspectMac(){
+    const {dir,target}=runtime
     const task=exec(target,[url],{cwd:dir,env:{...env,HOME:dir,TMPDIR:dir},
       signal,timeout:32000,killSignal:'SIGKILL',maxBuffer:8192})
     task.child.stdin.on('error',()=>{})
     task.child.stdin.end(JSON.stringify(steps))
     const {stdout}=await task
+    return stdout
+  }
+  try{
+    const stdout=windows?await (await import('../windows/webview.js')).inspectPage(url,steps,signal):await inspectMac()
     const {samples}=JSON.parse(stdout)
     check(Array.isArray(samples) && samples.length===2 && samples.every((r,i)=>r.width===[1280,390][i]),'视口检查未完成')
     const lines=samples.map(s=>s.width+' × '+s.height+'　'+(s.meaningful?'有内容':'无可见内容')+'，'+(s.overflow?'横向溢出':'宽度正常')+
       '，'+s.controls+' 个控件，'+s.brokenImages+' 处图片异常，'+s.errors+' 个加载或脚本错误'+
       (steps.length?' · 按钮验证 '+s.passed+' / '+steps.length+(s.fault?' · 第 '+(s.passed+1)+' 步'+['','未找到唯一按钮','按钮被遮挡','没有出现预期文字'][s.fault]:''):''))
     const ok=samples.every(s=>s.meaningful && !s.overflow && !s.errors && !s.brokenImages && s.passed===steps.length && !s.fault)
-    return {ok,output:'WebKit 渲染检查\n'+lines.join('\n'),metrics:samples,hash:sha(JSON.stringify([steps,samples]))}
+    return {ok,output:engine+' 渲染检查\n'+lines.join('\n'),metrics:samples,hash:sha(JSON.stringify([steps,samples]))}
   }catch(e){
     signal.throwIfAborted()
-    throw new Error('WebKit 未能完整渲染本机页面，未通过检查。')
+    throw new Error(engine+' 未能完整渲染本机页面，未通过检查。')
   }
 }

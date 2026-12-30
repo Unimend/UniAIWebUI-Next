@@ -9,6 +9,9 @@ $Runtime=Join-Path $Payload 'UniAI-Runtime'
 if($LASTEXITCODE){throw "Missing application payload"}
 [void][IO.Directory]::CreateDirectory($Runtime)
 Copy-Item "$NodeDir\node.exe" $Runtime
+Copy-Item "$Sdk\webview2\lib\net462\Microsoft.Web.WebView2.Core.dll" $Runtime
+Copy-Item "$Sdk\webview2\lib\net462\Microsoft.Web.WebView2.WinForms.dll" $Runtime
+Copy-Item "$Sdk\webview2\runtimes\win-x64\native\WebView2Loader.dll" $Runtime
 & "$PSScriptRoot\engine.ps1" -Runtime $Runtime -NodeDir $NodeDir -Sdk $Sdk
 & "$Runtime\node.exe" windows/engine-check.js $Payload
 if($LASTEXITCODE){throw "Windows sandbox check failed."}

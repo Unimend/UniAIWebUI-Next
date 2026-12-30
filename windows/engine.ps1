@@ -7,3 +7,10 @@ if ($LASTEXITCODE) { throw "Windows project helper compilation failed" }
 # npm comes from the very same verified Windows Node archive as node.exe.
 # Keep its bundled dependencies, license files and notices together.
 Copy-Item "$NodeDir\node_modules\npm" "$Runtime\npm" -Recurse
+
+$CompileArgs = @('/nologo','/target:winexe','/platform:x64','/optimize+','/codepage:65001',
+    '/r:System.dll','/r:System.Core.dll','/r:System.Drawing.dll','/r:System.Windows.Forms.dll','/r:System.Web.Extensions.dll',
+    "/r:$Runtime\Microsoft.Web.WebView2.Core.dll","/r:$Runtime\Microsoft.Web.WebView2.WinForms.dll",
+    "/out:$Runtime\PageView.exe",'/win32manifest:windows\app.manifest','/resource:windows\metrics.js,metrics.js','windows\PageView.cs')
+& $Compiler @CompileArgs
+if ($LASTEXITCODE) { throw 'Preview compiler failed' }

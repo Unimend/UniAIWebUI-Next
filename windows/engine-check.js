@@ -88,6 +88,7 @@ async function projects(){
     console.log('PASS failed test, repair, build and protected preview without source changes')
     await closeProjectTools()
     await vite(put,ok)
+    await render(ok)
     const git=(...args)=>execFileSync('git',args,{cwd:project,stdio:'pipe'})
     git('init','--quiet')
     git('add','build.js','test.js')
@@ -117,7 +118,7 @@ async function vite(put,ok){
   const npm=join(process.argv[2],'UniAI-Runtime','npm','bin','npm-cli.js')
   put('package.json',{name:'vite-demo',version:'1.0.0',type:'module',devDependencies:{vite:'8.4.6'},scripts:{dev:'vite',build:'vite build',test:'node test.js'}})
   put('index.html','<!doctype html><html><head><meta charset="utf-8"></head><body><main>Starting</main><script type="module" src="/main.ts"></script></body></html>')
-  put('main.ts','const title: string = "Rendered"; document.querySelector("main")!.textContent=title;')
+  put('main.ts','const title: string = "Rendered"; document.querySelector("main")!.textContent=title;const b=document.createElement("button");b.innerText="切换";b.onclick=()=>b.innerText="切换成功";document.body.append(b);')
   execFileSync(process.execPath,[npm,'install','--package-lock-only','--registry=https://registry.npmjs.org/','--ignore-scripts','--no-fund','--no-audit'],
     {cwd:project,timeout:90000,stdio:'inherit'})
   const lock=JSON.parse(readFileSync(join(project,'package-lock.json'),'utf8'))
@@ -139,4 +140,22 @@ async function vite(put,ok){
     assert.equal((await fetch(new URL('/package.json',url),{headers:{referer:url}})).status,404)
     console.log('PASS Vite dev renders modules via isolated streams')
   }finally{await dev.preview.close()}
+}
+
+async function render(ok){
+  const {checkPage}=await load('executor/page-check')
+  const {showPreview}=await load('windows/webview')
+  const {preview}=await ok('preview',{keepPreview:true})
+  try{
+    await showPreview(preview)
+    console.log('PASS project preview opened in an independent desktop window')
+    const report=await checkPage(preview.url,signal,[{click:'切换',expect:'切换成功'}])
+    console.log(report.output)
+    assert.equal(report.ok,true)
+    assert.deepEqual(report.metrics.map(s=>s.width),[1280,390])
+    const negative=await checkPage(preview.url,signal,[{click:'切换',expect:'应该不会出现的文字'}])
+    assert.equal(negative.ok,false)
+    assert.ok(negative.metrics.every(s=>s.fault===3))
+    console.log('PASS WebView2 accepts real button changes and rejects wrong expectations')
+  }finally{await preview.close()}
 }

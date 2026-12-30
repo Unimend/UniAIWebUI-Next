@@ -24,6 +24,7 @@ Copy-Item "$Sdk\webview2\lib\net462\Microsoft.Web.WebView2.WinForms.dll" $Runtim
 Copy-Item "$Sdk\webview2\runtimes\win-x64\native\WebView2Loader.dll" $Runtime
 Copy-Item "$Sdk\webview2\LICENSE.txt" "$Runtime\WebView2-LICENSE.txt"
 Copy-Item "$Sdk\webview2\NOTICE.txt" "$Runtime\WebView2-NOTICE.txt"
+& "$PSScriptRoot\engine.ps1" -Runtime $Runtime -NodeDir $NodeDir -Sdk $Sdk
 Copy-Item "windows\UniAI.exe.config" $Payload
 & $Compiler /nologo /target:exe /r:System.Drawing.dll "/out:$Work\IconMaker.exe" windows\IconMaker.cs
 if ($LASTEXITCODE) { throw 'Icon compiler failed' }
@@ -46,6 +47,8 @@ $Unpack = "$Work\独立 窗口"
 [IO.Compression.ZipFile]::ExtractToDirectory($Zip,$Unpack)
 $Extracted = "$Unpack\$Name"
 if ($env:GITHUB_ACTIONS -eq 'true') {
+    & "$Extracted\UniAI-Runtime\node.exe" windows/engine-check.js $Extracted
+    if ($LASTEXITCODE) { throw 'Project execution checks failed' }
     & "$Extracted\UniAI-Runtime\node.exe" windows/smoke.js $Extracted
     if ($LASTEXITCODE) { throw 'Runtime or persistence checks failed' }
     $Desktop = Start-Process -FilePath "$Extracted\UniAI.exe" -ArgumentList '--smoke' -WorkingDirectory $Unpack -PassThru
