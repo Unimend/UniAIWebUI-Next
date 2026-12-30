@@ -1,6 +1,6 @@
 import {spawn} from 'node:child_process'
 import {basename,dirname,join} from 'node:path'
-import {copyFileSync,cpSync,existsSync,lstatSync,mkdirSync,realpathSync,writeFileSync} from 'node:fs'
+import {copyFileSync,cpSync,existsSync,lstatSync,mkdirSync,mkdtempSync,realpathSync,writeFileSync} from 'node:fs'
 import {check,directory,LOCAL,RUNTIME,windows} from '../common.js'
 import {privateDirectory} from '../installation.js'
 import {component,verifiedComponent,ensureComponent} from './components.js'
@@ -41,7 +41,7 @@ export function jobEnv(base){
     HOME:home,HOMEDRIVE:drive,HOMEPATH:home.slice(2),USERPROFILE:home,
     TEMP:tmp,TMPDIR:tmp,TMP:tmp,APPDATA:home,LOCALAPPDATA:home,
     PATH:[toolsDir(base),join(sys,'System32')].join(';'),PATHEXT:'.COM;.EXE;.BAT;.CMD',
-    NODE_DISABLE_COLORS:'1',NO_COLOR:'1',CI:'true',LANG:'en_US.UTF-8',
+    NODE_OPTIONS:'--preserve-symlinks --preserve-symlinks-main',NODE_DISABLE_COLORS:'1',NO_COLOR:'1',CI:'true',LANG:'en_US.UTF-8',
     npm_config_cache:join(home,'cache'),npm_config_userconfig:join(home,'empty.npmrc'),
     npm_config_globalconfig:join(home,'global.npmrc'),npm_config_script_shell:cmd,
     npm_config_audit:'false',npm_config_fund:'false',npm_config_progress:'false',
@@ -59,11 +59,10 @@ const quote=JSON.stringify
 // that could silently choose a weaker Windows implementation. No login,
 // user CODEX_HOME, model, shell profile or project .codex configuration.
 function codexMxc(base,bin,kind,args,extra){
-  const tools=toolsDir(base),config=join(base,args[0]==='--version'?'check-policy':'policy')
+  const tools=toolsDir(base),config=mkdtempSync(join(base,'policy-'))
   const work=join(base,'work')
   const exe=join(tools,{node:'node.exe',git:'git/cmd/git.exe',unity:'unity/NetCoreRuntime/dotnet.exe'}[kind])
   const env={...jobEnv(base),...extra,CODEX_HOME:config,CODEX_SQLITE_HOME:config}
-  mkdirSync(config,{mode:0o700,recursive:true})
   const grants=[[':minimal','read'],[process.env.SystemRoot,'read'],[tools,'read'],[work,'write'],[join(base,'home'),'write'],[join(base,'tmp'),'write']]
   const policy=['default_permissions = "uniai"','approval_policy = "never"','check_for_update_on_startup = false',
     '[windows]','sandbox = "mxc"','[analytics]','enabled = false','[feedback]','enabled = false',
@@ -80,22 +79,36 @@ export function start(spec) {
   child.stdin.on('error',()=>{})
   return child
 }
-export async function captured(spec,signal,duration=120000){
+export function stop(spec,child){
+  if(child.exitCode!==null||child.killed)return
+  if(spec.label!=='Windows AppContainer')return child.kill()
+  // Give the launcher a chance to tear down *all* processes and its
+  // temporary profile. Closing the launcher also closes the Job handle.
+  try{writeFileSync(join(spec.cwd,'stop'),'',{flag:'wx'})}catch{}
+  const force=setTimeout(()=>{if(child.exitCode===null)child.kill()},3500)
+  force.unref()
+  child.once('close',()=>clearTimeout(force))
+}
+export async function captured(spec,signal,duration=120000,limit=24*1024){
   signal?.throwIfAborted()
   const child=start(spec)
-  let timedOut=false,truncated=false
+  let timedOut=false,truncated=false,overflow=false,bytes=0
+  const cancel=()=>stop(spec,child)
   function capture(stream){
-    const parts=[]
-    let count=0
+    const first=Math.floor(limit/3),parts=[]
+    let count=0,tail=Buffer.alloc(0)
     stream.on('data',buffer=>{
-      if(count<24*1024)parts.push(buffer.subarray(0,24*1024-count))
+      const head=Math.max(0,Math.min(first-count,buffer.length))
+      if(head)parts.push(buffer.subarray(0,head))
+      if(head<buffer.length)tail=Buffer.concat([tail,buffer.subarray(head)]).subarray(first-limit)
       count+=buffer.length
-      if(count>24*1024)truncated=true
+      if(count>limit)truncated=true
+      bytes+=buffer.length
+      if(bytes>4*1024*1024&&!overflow){overflow=true;cancel()}
     })
-    return ()=>Buffer.concat(parts).toString('utf8')
+    return ()=>Buffer.concat([...parts,...(count>limit?[Buffer.from('\n〔部分输出已省略〕\n')]:[]),tail]).toString('utf8')
   }
   const stdout=capture(child.stdout),stderr=capture(child.stderr)
-  const cancel=()=>{if(child.exitCode===null)child.kill()}
   const timer=setTimeout(()=>{timedOut=true;cancel()},duration)
   signal?.addEventListener('abort',cancel,{once:true})
   child.stdin.end()
@@ -105,8 +118,8 @@ export async function captured(spec,signal,duration=120000){
       child.once('error',reject)
     })
     signal?.throwIfAborted()
-    return {ok:code===0&&!timedOut,exitCode:code,truncated,stdout:stdout(),stderr:stderr(),backend:spec.label,
-      ...(timedOut?{reason:'操作超时，已终止隔离进程'}:{})}
+    return {ok:code===0&&!timedOut&&!overflow,exitCode:code,truncated,stdout:stdout(),stderr:stderr(),backend:spec.label,
+      ...(overflow?{reason:'输出超过上限，已停止'}:timedOut?{reason:'操作超时，已终止隔离进程'}:{})}
   }finally{
     clearTimeout(timer)
     signal?.removeEventListener('abort',cancel)

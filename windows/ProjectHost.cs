@@ -104,7 +104,13 @@ internal static class ProjectHost {
             start.attributes=list;
             Environment.SetEnvironmentVariable("LOCALAPPDATA",Path.Combine(root,"home"));
             Require(CreateProcess(exe,command,IntPtr.Zero,IntPtr.Zero,true,NoWindow|ExtendedStartup,IntPtr.Zero,Path.Combine(root,"work"),ref start,out result),"AppContainer launch");
-            if(WaitForSingleObject(result.process,700000)!=0)throw new TimeoutException("Task deadline reached.");
+            var clock=Stopwatch.StartNew();
+            while(true) {
+                uint wait=WaitForSingleObject(result.process,100);
+                if(wait==0)break;
+                if(wait!=258 || clock.Elapsed.TotalSeconds>700)throw new TimeoutException("Task deadline reached.");
+                if(File.Exists(Path.Combine(root,"stop")))return 130;
+            }
             int code;
             Require(GetExitCodeProcess(result.process,out code),"exit code");
             return code;
