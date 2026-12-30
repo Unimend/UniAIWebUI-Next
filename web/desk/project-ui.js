@@ -13,10 +13,10 @@ const operations = {
 }
 const title = k => operations[k]?.[0] || '工程任务'
 export const permissionLabel=t=>t?.permission==='read'?'只读访问':t?.approvalMode==='ai'?'AI 自动审批':'写入前由你确认'
-function result(row,manual=false) {
+function result(row,manual=false,open=false) {
   const state=row.state || (row.ok?'done':'failed')
   const label=title(row.tool)+(row.online?' · 联网':'')
-  return '<details class="project-result" data-run="'+esc(row.id||'')+'"><summary>'+
+  return '<details class="project-result"'+(open?' open':'')+' data-run="'+esc(row.id||'')+'"><summary>'+
     '<span>'+esc(label)+'</span><small>'+(manual?time(row.started)+' · ':'')+elapsed(row.ms)+'</small>'+status(state)+'</summary>'+
     (row.steps?.length?'<ol>'+row.steps.map(s=>'<li>点击「'+esc(s.click)+'」 → 出现「'+esc(s.expect)+'」</li>').join('')+'</ol>':'')+
     (row.output?'<pre>'+esc(row.output)+'</pre>':'<p class="tiny">暂无文本输出</p>')+
@@ -62,10 +62,10 @@ function panel(t,payload,locked) {
     '<div class="project-grid">'+cards+'</div>'+
     '<div class="project-network">'+button('project-network','联网安装一次…','',disabled)+'<small>仅 npm 公共源</small></div>'+
     '<details class="project-help" data-run="help"><summary>运行范围与限制</summary>'+
-    '<p>预览读取当前工程或构建后的静态文件。开发服务使用项目自带的 Vite 处理模块，只支持标准 vite 脚本。各自运行隔离快照，修改后要重新启动。浏览器验收使用 WebKit，检查 1280 与 390 像素宽的渲染、溢出、脚本错误与坏图。首次运行可能需要几分钟。</p>'+
+    '<p>预览读取当前工程或构建后的静态文件。开发服务使用项目自带的 Vite 处理模块，只支持标准 vite 脚本。各自运行隔离快照，修改后要重新启动。浏览器验收使用 Edge WebView2 / WebKit，检查 1280 与 390 像素宽的渲染、溢出、脚本错误与坏图。首次运行可能需要几分钟。</p>'+
     '<p>安装使用 npm ci，关闭安装脚本。隔离依赖最多缓存 30 分钟，测试和构建可能执行工程脚本。只在信任的工程里运行。Unity 只检查支持的 C# 脚本，不会启动编辑器或打包游戏。</p>'+
     '<p>当前'+(t.projectTools?'允许':'未允许')+'管家主动运行离线工程工具，可在项目权限中调整。管家运行的结果会显示在相应对话中。</p></details>'+
-    (recent.length?'<h3>最近操作</h3>'+recent.map(r=>result(r,true)).join(''):'')+'</div>'
+    (recent.length?'<h3>最近操作</h3>'+recent.map((r,i)=>result(r,true,i===0 && r.ok===false)).join(''):'')+'</div>'
 }
 
 export function createProjectUI({api,command,current,side,showModal,getDrawer,busy,refresh,toast}) {

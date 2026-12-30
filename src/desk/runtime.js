@@ -226,6 +226,14 @@ export class Runtime {
         }
         return {thread:t.id,version:memoryVersion(t)}
       }
+      if (op === 'renew-session') {
+        check(!store.active(t.id) && !this.projectJobs.active.has(t.id),'请先等待当前任务结束')
+        t.needsRenew=true
+        store.saveThread(t)
+        store.event(t.id,null,'renew')
+        after=()=>{this.broker.drop([t.id,'manager',t.client].join(':'))}
+        return { thread:t.id }
+      }
       if (op === 'permission') {
         check(t.path && !store.active(t.id), '只能在空闲项目中调整权限')
         check(!this.projectJobs.active.has(t.id) && (command.projectTools===undefined || typeof command.projectTools==='boolean'),'工程操作正在运行或权限无效')

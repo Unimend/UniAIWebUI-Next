@@ -183,7 +183,9 @@ export class Broker {
         // An ordinary independent Codex chat needs no project scaffolding.
         // On a provider switch the handoff is deliberately included once.
         const direct=client==='codex' && stage==='chat' && step==='chat' && !t.path && !request.handoff && !request.notes
-        const text = direct ? request.request : promptFor(step,request)
+        const compact=initial && stage==='manager' && step==='manager' &&
+          Boolean(old && old.id===session.id && b.route?.mode==='native' && !request.handoff && ['gemini','codex','grok'].includes(client))
+        const text = direct ? request.request : promptFor(step,request,{compact})
         // Original uploads are opt-in material for the first manager call.
         // Never append them to a tool continuation, an assistant or a retry
         // of a different batch. Store only a local reference in the turn.

@@ -1,6 +1,6 @@
 import {check,sha} from '../common.js'
 import {candidateVersion} from '../executor/approval-proof.js'
-import {rootOf} from '../executor/files.js'
+import {relativeName,rootOf} from '../executor/files.js'
 import {checkSources} from '../executor/workspace.js'
 import {checkPage,closePageChecker,validateSteps} from '../executor/page-check.js'
 import {uuid} from './ledger.js'
@@ -74,6 +74,28 @@ export class ProjectJobs {
     this.preview.delete(thread)
     await current.close()
     this.store.event(thread,null,'preview-closed',{id:current.id})
+  }
+  async openFilePreview(project,relPath,signal){
+    const thread=project.id
+    check(project.path,'请先选择一个工程')
+    const root=rootOf(project)
+    relativeName(relPath)
+    check(/\.html?$/i.test(relPath),'仅支持预览 HTML 网页文件')
+    check(!this.active.has(thread),'请等待当前工程任务结束')
+    await this.stopPreview(thread)
+    const {previewFile}=await import('../executor/project-preview.js')
+    const res=await previewFile(root,relPath,{keepPreview:true,signal})
+    const id=uuid()
+    const timer=setTimeout(()=>{if(this.preview.get(thread)?.id===id)this.stopPreview(thread).catch(()=>{})},Math.max(0,res.preview.expiresAt-Date.now()))
+    timer.unref()
+    const entry={...res.preview,id,timer}
+    this.preview.set(thread,entry)
+    this.store.event(thread,null,'preview-opened',{id,path:relPath})
+    if(process.platform==='win32'){
+      try{await (await import('../windows/webview.js')).showPreview(entry)}
+      catch(e){await this.stopPreview(thread);throw e}
+    }
+    return {ok:true,id,url:entry.url,desktop:process.platform==='win32'}
   }
   begin(project,req){
     const thread=project.id

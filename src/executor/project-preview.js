@@ -1,10 +1,10 @@
 import {createServer,request} from 'node:http'
 import {randomBytes} from 'node:crypto'
-import {join,extname} from 'node:path'
+import {join,extname,basename,dirname} from 'node:path'
 import {lstatSync,readdirSync} from 'node:fs'
 import {setImmediate} from 'node:timers/promises'
 import {check,directory} from '../common.js'
-import {info} from './files.js'
+import {info,relativeName} from './files.js'
 import {checkedBytes,eligible,privateText} from './project-snapshot.js'
 
 const lifetime=600000
@@ -95,7 +95,45 @@ export async function previewProject(work,{built=false,keepPreview=false,signal}
   return serveLocal({files,entry,keepPreview,signal})
 }
 
-export async function serveLocal({files,entry,keepPreview,signal,read,shutdown}){
+export async function previewFile(work,relPath,{keepPreview=false,signal}={}) {
+  relativeName(relPath)
+  check(/\.html?$/i.test(relPath),'仅支持预览 HTML 网页文件')
+  check(active.size<4,'同时打开预览过多，请先关闭一个预览')
+  directory(work)
+  const dir=dirname(relPath)
+  const folder=dir==='.'?'':dir
+  const entryFile=basename(relPath)
+  const site=folder?join(work,folder):work
+  check(info(site)?.isDirectory()&&info(join(work,relPath))?.isFile(),'未找到要预览的 HTML 文件')
+  const files=new Map()
+  let total=0,count=0
+  async function read(currentDir,prefix) {
+    signal?.throwIfAborted()
+    directory(currentDir)
+    for(const entry of readdirSync(currentDir,{withFileTypes:true})){
+      if(++count%32===0)await setImmediate(undefined,{signal})
+      const name=prefix+entry.name
+      check(count<12000&&name.length<768,'预览文件过多或路径过长')
+      if(!eligible(name)||/^(?:package(?:-lock)?|tsconfig|jsconfig)\.json$/i.test(entry.name))continue
+      const path=join(currentDir,entry.name)
+      if(entry.isDirectory()){await read(path,name+'/');continue}
+      const type=contentTypes.get(extname(name).toLowerCase())
+      if(!entry.isFile()||!type)continue
+      const st=lstatSync(path)
+      const bytes=checkedBytes(path,st)
+      total+=bytes.length
+      check(total<=32*1024*1024,'预览内容超过 32 MiB')
+      const text=type.startsWith('text/')||type==='image/svg+xml'||type==='application/json'
+      if(text&&privateText(bytes))continue
+      files.set('/'+name,{bytes,type:text?type+'; charset=utf-8':type})
+    }
+  }
+  await read(site,'')
+  check(files.get('/'+entryFile)?.bytes.length,'入口为空或含私密信息，未提供预览')
+  return serveLocal({files,entry:relPath,entryPath:'/'+entryFile,keepPreview,signal})
+}
+
+export async function serveLocal({files,entry,entryPath='/index.html',keepPreview,signal,read,shutdown}){
   const token=randomBytes(16).toString('hex')
   let host,origin,timer,closing
   const server=createServer({requestTimeout:5000,headersTimeout:4000,keepAliveTimeout:1000},async(req,res)=>{
@@ -106,10 +144,10 @@ export async function serveLocal({files,entry,keepPreview,signal,read,shutdown})
       const url=new URL(req.url,origin)
       if(url.origin!==origin || (req.headers.origin&&req.headers.origin!==origin))return deny()
       const path=decodeURIComponent(url.pathname)
-      const entryRequest=(path==='/'||path==='/index.html')&&url.searchParams.get('preview')===token
+      const entryRequest=(path==='/'||path===entryPath||path==='/index.html')&&url.searchParams.get('preview')===token
       if(!entryRequest&&!(req.headers.referer&&new URL(req.headers.referer).origin===origin))return deny()
       if(entryRequest)url.searchParams.delete('preview')
-      const asset=read?await read(url):files.get(path.endsWith('/')?path+'index.html':path)
+      const asset=read?await read(url):files.get(path==='/'?entryPath:path.endsWith('/')?path+'index.html':path)
       if(!asset)return deny()
       res.writeHead(200,{...headers,'Content-Type':asset.type,'Content-Length':asset.bytes.length})
       res.end(req.method==='HEAD'?undefined:asset.bytes)

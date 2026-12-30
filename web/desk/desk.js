@@ -13,6 +13,7 @@ import { createProjectUI,permissionLabel,projectProgress } from '/project-ui.js'
 import { createGlobalSearch } from '/global-search.js'
 const small = matchMedia('(max-width: 820px)')
 const touch = matchMedia('(pointer: coarse)')
+const isWin = /Windows/i.test(navigator.userAgent)
 const replay = location.pathname==='/proof'
 const workspace=document.querySelector('meta[name="uniai-workspace"]').content
 const preferences=scopedStorage(localStorage,workspace)
@@ -41,7 +42,17 @@ if (replay) {
   $('composer').hidden=true
   $('foot').textContent='真实订阅验收存档　·　只读查看，不会调用模型'
   $('title').textContent='春潮'
-} else input.value = drafts.getItem(draftId()) || ''
+} else {
+  input.value = drafts.getItem(draftId()) || ''
+  if (isWin) {
+    const newKbd=document.querySelector('button[data-op=new] kbd')
+    const searchKbd=document.querySelector('button[data-op=global-search] kbd')
+    const archiveBtn=$('archives')
+    if (newKbd) newKbd.textContent='Ctrl N'
+    if (searchKbd) searchKbd.textContent='Ctrl K'
+    if (archiveBtn) archiveBtn.innerHTML=icon('folder')+'本机档案'
+  }
+}
 
 async function api(op, data={}) {
   const payload={ op, ...data }
@@ -239,7 +250,7 @@ function sidebar() {
   $('title').title=t?.path ?? ''
   $('type').textContent=t?.path ? '项目管家' : t ? '独立对话' : ''
   document.title=(t?.title || '本地工作台') + ' · UniAI'
-  $('tools').innerHTML=t ? tool('search','search','搜索原文') + (t.path ? tool('files','folder','工程文件') + tool('project-tools','terminal','工程工具') + tool('memory','book','项目记忆') + tool('settings','settings','项目权限') : tool('handoff-jobs','book','阶段摘要')) : ''
+  $('tools').innerHTML=t ? tool('search','search','搜索原文') + (t.path ? tool('files','folder','工程文件') + tool('project-tools','terminal','工程工具') + tool('memory','book','项目记忆') + tool('renew-session','new','重开上下文（清理历史 Token 占用）') + tool('settings','settings','项目权限') : tool('handoff-jobs','book','阶段摘要')) : ''
   if (view.toolRunning || live()?.activeTool) $('tools').querySelector('[data-op=project-tools]')?.classList.add('tool-busy')
 }
 function welcome() {
@@ -291,7 +302,7 @@ function taskView(b) {
         (b.orchestration.afterPass?'按管家预设送审 · ':'')+checkLabel(p.checks)+' · '+
         (b.orchestration.review?(b.reviews.some(r=>r.revision===p.revision && r.verdict==='pass')?'独立审查通过':'独立审查未通过本版'):'未请求独立 AI 审查')+'</p>':''}
       ${p.files.map(f=>`<div class="asset"><span>${f.kind==='dir'?'新建目录':!f.before?'新增':!f.hash?'删除':'修改'}</span><b>${esc(f.name)}</b>
-        ${f.hash && f.kind!=='dir' && /\.html?$/i.test(f.name)?button('preview','预览','play',props+' data-path="'+esc(f.name)+'"'):''}
+        ${f.hash && f.kind!=='dir' && /\.html?$/i.test(f.name)?(!replay && b.verified?button('live-preview','运行网页','play','data-path="'+esc(f.name)+'"','primary')+button('preview','静态预览','code',props+' data-path="'+esc(f.name)+'"'):button('preview','预览','play',props+' data-path="'+esc(f.name)+'"')):''}
         ${!replay && b.verified && f.hash?button('reveal','定位','external','data-path="'+esc(f.name)+'"'):''}</div>`).join('')}
       <div class="line-bar">${button('diff','查看差异','code',props)}${approval?button('reject','拒绝','',props,'danger')+button('diff','审查并写入','',props,'primary'):''}</div>
     </div>`:''}
@@ -314,7 +325,7 @@ function taskView(b) {
     ${!b.terminal && !b.answer && !b.stream && b.roles.length===1 ? '<div class="waiting"><i></i><i></i><i></i></div>':''}
     <div class="metrics">
       ${b.answer?'<button data-op="copy-answer" '+props+' aria-label="复制答复" title="复制答复">'+icon('copy')+'</button>':''}
-      ${button('usage',tokenLabel(b.metrics,!b.terminal && !approval)+' · '+(b.end?'用时 '+elapsed(Math.max(0,b.end-b.time)):b.terminal?elapsed(b.metrics.ms):approval?'等待审批':'进行中'),'clock',props)}
+      ${button('usage',(Number.isSafeInteger(b.metrics.cached) && b.metrics.cached>0 && Number.isSafeInteger(b.metrics.input) && Number.isSafeInteger(b.metrics.output)?'新增 '+fmt(b.metrics.input+b.metrics.output)+' · 缓存 '+fmt(b.metrics.cached)+' Token':tokenLabel(b.metrics,!b.terminal && !approval))+' · '+(b.end?'用时 '+elapsed(Math.max(0,b.end-b.time)):b.terminal?elapsed(b.metrics.ms):approval?'等待审批':'进行中'),'clock',props)}
       ${button('role',main.progress?'原文 · '+main.progress+' 条进度':'原文','chat',props+' data-actor="manager"')}
       ${!replay && current()?.path && view.archive?button('archives','当天档案','folder',props):''}
       ${main.compactions?'<small>上下文已压缩 '+main.compactions+' 次</small>':''}
@@ -522,7 +533,7 @@ async function updateRole() {
     ${r.depends?.length?'<div class="tiny">前置工作　'+esc(r.depends.map(id=>b.roles.find(x=>x.id===id)?.role || id).join('、'))+'</div>':''}
     ${r.receipt && r.status==='done' ? '<div class="result copy rendered">'+rich(r.receipt)+'</div>':''}${actions}
     <div class="line-bar">${button('usage','本轮用量','clock','data-batch="'+b.id+'"')}${button('evidence','执行证据','archive','data-batch="'+b.id+'"')}
-    ${!replay && current()?.path && view.archive?button('archives','访达档案','folder','data-batch="'+b.id+'" data-actor="'+esc(r.id)+'"'):''}</div>`
+    ${!replay && current()?.path && view.archive?button('archives',isWin?'本机档案':'访达档案','folder','data-batch="'+b.id+'" data-actor="'+esc(r.id)+'"'):''}</div>`
   $('role-info').innerHTML=info
   const stamp=panel.update=(panel.update||0)+1
   const records=await api('entries',{ thread:selected,batch:b.id,actor:r.id })
@@ -533,9 +544,9 @@ async function updateRole() {
 }
 function folderDialog() {
   showModal('folder','打开本机项目',`<p>选择文件夹后即可进入它的长期管家。正式写入前会展示具体差异，等待你批准。</p>
-    ${button('pick','在访达中选择文件夹','folder','','outline wide')}
+    ${button('pick',isWin?'选择项目文件夹':'在访达中选择文件夹','folder','','outline wide')}
     <label for="path">或粘贴文件夹路径</label>
-    <input id="path" placeholder="~/Documents/我的项目" autocomplete="off" spellcheck="false">
+    <input id="path" placeholder="${isWin?'D:\\Projects\\我的项目':'~/Documents/我的项目'}" autocomplete="off" spellcheck="false">
     <div class="line-bar">${button('practice','离线试用','play')}${button('path','打开项目','right','','primary')}</div>`)
 }
 async function openProject(path,practice=false) {
@@ -585,11 +596,12 @@ async function changes(b, path='') {
 }
 function preview(name,text,files=[],interactive=false) {
   const ready=interactive?interactiveDocument(name,text,files):null
-  const info=!ready?'静态预览 · 已停用脚本、外部资源和跳转':ready.pages.length?
+  const canLive=!replay && current()?.path && /\.html?$/i.test(name)
+  const info=!ready?'静态预览（已禁用脚本与按钮）。如需点击交互或运行 JS，请点上方「打开可交互窗口」。':ready.pages.length?
     '同版 '+ready.pages.length+' 页 · '+ready.controls+' 个控件 · '+(ready.links+ready.fragments)+' 处内部链接'+
-      (ready.skipped?' · '+ready.skipped+' 处未开放':'')+'。输入仅在此处保留，无脚本、联网或提交。':'本版本无法生成安全的交互预览'
-  side(name,`<div class="preview-controls">${button('preview-static','静态','',`aria-pressed="${!interactive}"`)}
-    ${button('preview-interactive','交互','',`aria-pressed="${interactive}"`)}</div>
+      (ready.skipped?' · '+ready.skipped+' 处未开放':'')+'。仅支持纯 HTML 切换，JS 按钮请点「打开可交互窗口」。':'本版本无法生成安全的交互预览'
+  side(name,`<div class="preview-controls">${canLive?button('live-preview','打开可交互窗口（支持按钮与 JS）','external','data-path="'+esc(name)+'"','primary'):''}${button('preview-static','静态','',`aria-pressed="${!interactive}"`)}
+    ${button('preview-interactive','纯 HTML 切换','',`aria-pressed="${interactive}"`)}</div>
     <div class="tiny">${esc(info)}</div><iframe class="page-preview" title="网页预览" sandbox="" referrerpolicy="no-referrer"></iframe>`,
     {op:'preview',name,text,files})
   $('drawer-content').querySelector('iframe').srcdoc=ready?.html??previewDocument(name,text,files)
@@ -598,7 +610,7 @@ async function files(dir='') {
   const entries=await api('list',{thread:selected,dir})
   const lines=entries.map(e=>button(e.folder?'files':'file',e.name.split('/').at(-1),e.folder?'folder':'file','data-path="'+esc(e.name)+'"','tree')).join('')
   const parent=dir.split('/').slice(0,-1).join('/')
-  side('工程文件', `<div class="line-bar">${dir?button('files','上一级','up','data-path="'+esc(parent)+'"'):''}${button('reveal','在访达中显示','external')}</div>
+  side('工程文件', `<div class="line-bar">${dir?button('files','上一级','up','data-path="'+esc(parent)+'"'):''}${button('reveal',isWin?'在资源管理器中显示':'在访达中显示','external')}</div>
     <p class="path">${esc(dir || current().path)}</p>${lines || '<p>暂时没有可查看的文本文件。</p>'}`,{op:'files'})
 }
 function modelMenu(open) {
@@ -738,13 +750,24 @@ async function act(el) {
       closeDrawer()
       return refresh(true,true)
     }
+    case 'live-preview': {
+      const res=await api('live-preview',{thread:selected,path})
+      if (!res.desktop && res.url) window.open(res.url,'_blank','noopener')
+      else toast('已在独立可交互窗口打开 '+path)
+      return
+    }
+    case 'renew-session':
+      await command({op:'renew-session',thread:selected})
+      await refresh(true)
+      toast('已标记重开上下文，下一条消息将使用全新会话以节省 Token')
+      return
     case 'reveal':return api('reveal',{ thread:selected,path })
     case 'files':return files(path)
     case 'file': {
       const f=await api('file',{thread:selected,path})
       const parent=path.split('/').slice(0,-1).join('/')
       side(path, `<div class="line-bar">${button('files','上一级','up','data-path="'+esc(parent)+'"')}${button('reveal','定位','external','data-path="'+esc(path)+'"')}
-        ${/\.html?$/i.test(path)?button('show-page','预览','play','data-path="'+esc(path)+'"'):''}</div><pre>${esc(f.text)}</pre>`,{op})
+        ${/\.html?$/i.test(path)?button('live-preview','运行网页','play','data-path="'+esc(path)+'"','primary')+button('show-page','静态预览','code','data-path="'+esc(path)+'"'):''}</div><pre>${esc(f.text)}</pre>`,{op})
       return
     }
     case 'show-page': return preview(path,(await api('file',{thread:selected,path})).text)

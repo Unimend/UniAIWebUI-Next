@@ -62,11 +62,16 @@ export function inspect(store, t, b, task, ws, request,stage,actorSession) {
   return data
 }
 
-export function promptFor(step, data) {
+export function promptFor(step, data, { compact = false } = {}) {
   if(step==='gate')return gateInstructions+'\n'+JSON.stringify(data)
   // Only this exact approved text crosses the native boundary. Helper
   // projections in the offline simulator never become hidden wire context.
   if (data.handoff) data={...data,handoff:{type:data.handoff.type,text:data.handoff.text}}
+  if (compact && step === 'manager') {
+    return [boundary,
+      '继续担任本项目长期管家，沿用前述工作台 JSON 协议、工程工具与安全边界。普通问题直接答复；改文件输出 work JSON；查资料输出 inspect JSON。',
+      JSON.stringify(data)].join('\n')
+  }
   if (step === 'close' && data.delivery) {
     return [boundary,
       data.delivery.approval==='ai'?'你是原项目管家。项目设置授权独立 AI 审批，本版已通过自动审批，平台已写入正式工程并核验。不能声称用户逐项手动批准，不得再次审批或写入。':

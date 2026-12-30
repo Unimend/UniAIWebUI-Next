@@ -15,7 +15,9 @@ import {chooseProject} from '../../src/executor/files.js'
 import {Workspace,DIR_HASH} from '../../src/executor/workspace.js'
 import {recordDraft,recordSubmission} from '../../src/executor/manager-proof.js'
 import {authorize,publish} from '../../src/executor/publish.js'
-import {previewProject} from '../../src/executor/project-preview.js'
+import {previewProject,previewFile} from '../../src/executor/project-preview.js'
+import {promptFor} from '../../src/desk/context.js'
+import {Runtime} from '../../src/desk/runtime.js'
 import {createNativeRoot,bindNativeRoot,resumeNativeRoot} from '../../src/providers/native-isolation.js'
 import {DESK,LOCAL,ROOT,sha} from '../../src/common.js'
 
@@ -238,4 +240,35 @@ test('native-isolation allows Windows test roots under os.tmpdir and rejects app
   for(const bad of [ROOT,LOCAL,DESK,'C:\\Windows\\Temp\\uniai-bad']){
     assert.throws(()=>createNativeRoot({...scope,root:bad}),/无法确认独立客户端目录/)
   }
+})
+test('previewFile serves a subdirectory HTML file at a PageView-compatible preview URL',async t=>{
+  const root=temp(t),sub=join(root,'web-demo')
+  mkdirSync(sub)
+  const html='<!doctype html><html><body><h1>Clock</h1><button>Start</button></body></html>'
+  writeFileSync(join(sub,'clock.html'),html)
+  const res=await previewFile(root,'web-demo/clock.html',{keepPreview:true})
+  try{
+    assert.match(res.preview.url,/^http:\/\/127\.0\.0\.1:[1-9][0-9]{3,4}\/\?preview=[0-9a-f]{32}$/)
+    const resp=await fetch(res.preview.url)
+    assert.equal(resp.status,200)
+    assert.equal(await resp.text(),html)
+  }finally{await res.preview.close()}
+})
+test('promptFor compact mode shrinks resumed manager prompts while preserving data',()=>{
+  const data={request:'改个颜色',listing:[{name:'index.html',folder:false}],permission:'confirm'}
+  const full=promptFor('manager',data)
+  const compact=promptFor('manager',data,{compact:true})
+  assert.ok(full.length>2500,'full length '+full.length)
+  assert.ok(compact.length<500,'compact length '+compact.length)
+  assert.ok(compact.includes(JSON.stringify(data)))
+})
+test('renew-session command marks a thread for a fresh session on next send',async t=>{
+  const root=temp(t),practice=join(root,'practice'),dbRoot=join(root,'runtime')
+  const rt=new Runtime({root:dbRoot,practice,archive:false})
+  try{
+    const {thread}=rt.command({key:'cmd-open-renew-1',op:'practice',client:'local'})
+    assert.equal(Boolean(rt.store.thread(thread).needsRenew),false)
+    rt.command({key:'cmd-renew-session-1',op:'renew-session',thread})
+    assert.equal(rt.store.thread(thread).needsRenew,true)
+  }finally{await rt.close()}
 })

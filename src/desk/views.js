@@ -209,6 +209,10 @@ export async function handle(rt, req) {
     check(process.platform==='win32'&&t.path&&current&&current.id===req.job,'预览已关闭或过期')
     return (await import('../windows/webview.js')).showPreview(current)
   }
+  if(req.op==='live-preview'){
+    check(t.path && rt.projectJobs,'当前对话未绑定工程')
+    return rt.projectJobs.openFilePreview(t,req.path)
+  }
   if(req.op==='project-tools'){
     check(t.path && rt.projectJobs,'当前对话未绑定工程')
     return rt.projectJobs.inspect(t.id)

@@ -94,7 +94,7 @@ export class Run {
       data.project = t.title
       if(t.projectTools)data.projectTools=true
       if(t.approvalMode==='ai')data.approval='独立 AI 核对，遇到风险转人工'
-      if (b.client === 'local') data.listing = ws.list('').slice(0,80)
+      if (['local','gemini','codex','grok'].includes(b.client)) data.listing = ws.list('').slice(0,80)
     }
     this.request = data.request
     const response = await this.broker.ask(this,null,t.path ? 'manager':'chat',data)
