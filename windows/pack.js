@@ -15,6 +15,7 @@ for(const file of source){
   mkdirSync(dirname(to),{recursive:true})
   if(file.startsWith('web/desk/') || file.startsWith('src/desk/finder')){
     const text=readFileSync(from,'utf8')
+      .replaceAll('浏览器验收使用 WebKit','浏览器验收使用 Edge WebView2')
       .replaceAll('访达档案','本机档案').replaceAll('访达','资源管理器')
       .replaceAll('~/Documents/我的项目','D:/我的项目')
       .replaceAll('⌘ / Ctrl','Ctrl').replaceAll('⌘ K 或 Ctrl K','Ctrl K').replaceAll('⌘','Ctrl')

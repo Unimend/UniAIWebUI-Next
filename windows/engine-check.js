@@ -187,8 +187,8 @@ async function iteration(){
   const steps=[]
   const rt=new Runtime({
     root:join(local,'source-iteration'),practice:join(local,'practice'),archive:false,
-    catalog:()=>[{id:'alpha',available:true}],
-    open:()=>({id:randomUUID(),model:'offline',canSteer:()=>false,close(){},async ask(input,{data,step,onText}){
+    catalog:()=>[{id:'local',available:true}],
+    open:(_client,_root,prior)=>({id:prior?.id??randomUUID(),model:'offline',canSteer:()=>false,close(){},async ask(input,{data,step,onText}){
       steps.push(step)
       const work=body=>({action:'work',summary:'调整预览入口',...body})
       let reply
@@ -206,9 +206,9 @@ async function iteration(){
   })
   const run=body=>rt.command({key:randomUUID(),...body})
   try{
-    const {thread}=run({op:'open',client:'alpha',path:folder})
+    const {thread}=run({op:'open',client:'local',path:folder})
     run({op:'permission',thread,permission:'confirm',approvalMode:'manual',projectTools:true,collaborators:[]})
-    const {batch}=run({op:'send',thread,client:'alpha',text:'修改预览入口文案，运行离线测试并构建源程序'})
+    const {batch}=run({op:'send',thread,client:'local',text:'修改预览入口文案，运行离线测试并构建源程序'})
     const ready=await rt.wait(batch)
     if(ready.state!=='approval'){
       console.log('Source iteration:',ready.state,ready.error,steps)

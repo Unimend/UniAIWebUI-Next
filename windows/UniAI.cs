@@ -74,7 +74,7 @@ internal static class Program {
             var sid = rule.IdentityReference;
             if (rule.AccessControlType == AccessControlType.Allow && !me.Equals(sid) && !system.Equals(sid) && !admins.Equals(sid)) throw error;
         }
-        foreach (string part in new [] {"WebView2","components","UniAI-Data"}) {
+        foreach (string part in new [] {"WebView2","components","UniAI-Data","jobs","pages"}) {
             string p = Path.Combine(Data, part);
             if (Directory.Exists(p) && (File.GetAttributes(p) & FileAttributes.ReparsePoint) != 0) throw error;
         }
@@ -233,6 +233,18 @@ internal sealed class DeskWindow : Form {
         string[] results = Directory.GetFiles(Path.Combine(Program.Data, @"UniAI-Data\practice"), "index.html", SearchOption.AllDirectories);
         if (results.Length!=1 || !File.ReadAllText(results[0]).Contains("<h1>夏夜</h1>")) throw new Exception("Missing approved project file.");
         Program.Report("PASS Windows UI approved the exact preview and verified the resulting project file.");
+        await c.ExecuteScriptAsync("document.querySelector('#tools [data-op=project-tools]').click()");
+        await WaitFor("document.querySelectorAll('.project-panel [data-op=project-run]').length===9","engineering panel");
+        await c.ExecuteScriptAsync("document.querySelector('.project-panel [data-tool=preview]').click()");
+        await WaitFor("document.querySelector('.project-panel [data-op=project-show]')","preview open button");
+        await c.ExecuteScriptAsync("document.querySelector('.project-panel [data-op=project-show]').click()");
+        await WaitFor("document.querySelector('.project-panel [data-op=project-close]')","preview close button");
+        await Task.Delay(2000);
+        await c.ExecuteScriptAsync("document.querySelector('.project-panel [data-op=project-close]').click()");
+        await WaitFor("!document.querySelector('.project-preview') && document.querySelector('.project-panel [data-tool=browser]:enabled')","preview shutdown");
+        await c.ExecuteScriptAsync("document.querySelector('.project-panel [data-tool=browser]').click()");
+        await WaitFor("document.querySelector('.project-result pre')?.textContent.includes('390 ×')","WebView2 project check");
+        Program.Report("PASS Windows UI opened engineering tools and checked both viewports.");
     }
     async void Open(object sender, EventArgs args) {
         try {

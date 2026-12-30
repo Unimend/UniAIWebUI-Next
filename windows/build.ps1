@@ -52,7 +52,7 @@ if ($env:GITHUB_ACTIONS -eq 'true') {
     & "$Extracted\UniAI-Runtime\node.exe" windows/smoke.js $Extracted
     if ($LASTEXITCODE) { throw 'Runtime or persistence checks failed' }
     $Desktop = Start-Process -FilePath "$Extracted\UniAI.exe" -ArgumentList '--smoke' -WorkingDirectory $Unpack -PassThru
-    $Done = $Desktop.WaitForExit(75000)
+    $Done = $Desktop.WaitForExit(110000)
     if (Test-Path $Log) { Get-Content -LiteralPath $Log }
     if (!$Done -or $Desktop.ExitCode -ne 0 -or !(Test-Path $Log) -or
         !(Select-String -LiteralPath $Log -Pattern '^PASS Windows WebView2 rendered' -Quiet)) {
