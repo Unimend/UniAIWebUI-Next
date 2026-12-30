@@ -38,8 +38,9 @@ async function metadata(root,dir,signal){
 export async function gitJob(base,job,signal){
   const tools=join(base,'tools'),git=join(tools,'repository'),bin=join(tools,'git','cmd')
   if(!lstatSync(tools,{throwIfNoEntry:false})){
-    const src=join(process.env.ProgramFiles,'Git','mingw64','bin')
-    check(lstatSync(join(src,'git.exe'),{throwIfNoEntry:false})?.isFile(),'请先在标准目录安装 64 位 Git for Windows')
+    const root=join(process.env.ProgramFiles,'Git')
+    const src=['mingw64','ucrt64','clang64'].map(p=>join(root,p,'bin')).find(p=>lstatSync(join(p,'git.exe'),{throwIfNoEntry:false})?.isFile())
+    check(src,'请先在标准目录安装 64 位 Git for Windows')
     directory(src)
     prepareTools(base,{node:false,npm:false})
     mkdirSync(bin,{recursive:true})

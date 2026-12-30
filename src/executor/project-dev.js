@@ -5,7 +5,9 @@ import {ROOT,check,file} from '../common.js'
 import {diagnostic,sandboxDev} from './project-sandbox.js'
 import {serveLocal} from './project-preview.js'
 
-// Vite listens only on a private Unix socket. Forward a local GET, never
+const contentType=/^((?:text\/(?:html|plain|css|javascript)|application\/(?:javascript|json)|image\/(?:png|svg\+xml|jpeg|gif|ico|x-icon|webp|avif)|font\/(?:woff2?|ttf|otf)))(?:;\s*charset=utf-8)?$/i
+
+// On macOS Vite listens only on a private Unix socket. Forward a local GET, never
 // cookies, user headers, absolute upstream URLs or Vite upgrade requests.
 function asset(socketPath,url,signal) {
   const path=decodeURIComponent(url.pathname)
@@ -14,11 +16,12 @@ function asset(socketPath,url,signal) {
     const shim='const noop=()=>{};export const createHotContext=()=>({accept:noop,acceptExports:noop,dispose:noop,prune:noop,decline:noop,invalidate:noop,on:noop,off:noop,send:noop,data:{}});export const injectQuery=(url)=>url;export function updateStyle(id,s){let x=document.getElementById(id);if(!x){x=document.createElement("style");x.id=id;document.head.append(x)}x.textContent=s}export function removeStyle(id){document.getElementById(id)?.remove()}'
     return {type:'text/javascript; charset=utf-8',bytes:Buffer.from(shim)}
   }
+  if(typeof socketPath==='function')return socketPath(url.pathname+url.search,contentType)
   return new Promise((resolve,reject)=>{
     const req=request({socketPath,path:url.pathname+url.search,method:'GET',agent:false,timeout:9000,signal,
       headers:{host:'localhost',accept:path==='/'?'text/html':'*/*'}},res=>{
       const type=res.headers['content-type']??''
-      if(res.statusCode!==200||!/^((?:text\/(?:html|plain|css|javascript)|application\/(?:javascript|json)|image\/(?:png|svg\+xml|jpeg|gif|ico|x-icon|webp|avif)|font\/(?:woff2?|ttf|otf)))(?:;\s*charset=utf-8)?$/i.test(type)){
+      if(res.statusCode!==200||!contentType.test(type)){
         res.destroy();resolve();return
       }
       let size=0
@@ -38,11 +41,12 @@ function asset(socketPath,url,signal) {
 }
 
 export async function viteDev(ctx,{keepPreview,signal}) {
-  const socket=join(ctx.base,'tmp','dev.sock')
-  check(Buffer.byteLength(socket)<103,'临时目录过长，无法启动开发服务')
   const script=join(ROOT,'src/executor/vite-runner.mjs')
   file(script)
   copyFileSync(script,join(ctx.work,'.uniai-dev.mjs'),constants.COPYFILE_EXCL)
+  if(process.platform==='win32')return (await import('../windows/dev.js')).windowsDev(ctx,{keepPreview,signal,asset})
+  const socket=join(ctx.base,'tmp','dev.sock')
+  check(Buffer.byteLength(socket)<103,'临时目录过长，无法启动开发服务')
   const child=sandboxDev(ctx.base)
   const started=Promise.withResolvers()
   let error='',out='',volume=0,timer,closing,expired=false,release

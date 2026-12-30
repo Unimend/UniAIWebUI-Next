@@ -22,6 +22,7 @@ const {install}=await load('windows/native')
 const signal=AbortSignal.timeout(480000)
 const primary=chooseProject(project)
 console.log('Windows version',release())
+console.log('Git location',execFileSync('git',['--exec-path'],{encoding:'utf8'}).trim())
 const task=scratch(primary)
 try{
   const tools=prepareTools(task.base)
@@ -86,6 +87,8 @@ async function projects(){
     }finally{await page.preview.close()}
     for(const name of ['node_modules','temporary.txt','dist'])assert.equal(existsSync(join(project,name)),false)
     console.log('PASS failed test, repair, build and protected preview without source changes')
+    await closeProjectTools()
+    await vite(put,ok)
     const git=(...args)=>execFileSync('git',args,{cwd:project,stdio:'pipe'})
     git('init','--quiet')
     git('add','build.js','test.js')
@@ -105,8 +108,6 @@ async function projects(){
     const timer=setTimeout(()=>controller.abort(),3500)
     try{await assert.rejects(task,e=>e.name==='AbortError')}finally{clearTimeout(timer)}
     console.log('PASS cancellation returned')
-    await closeProjectTools()
-    await vite(put,ok)
   }finally{await closeProjectTools()}
   assert.deepEqual(readdirSync(join(local,'UniAIWebUI-Next','jobs')),[])
   console.log('PASS project cleanup')
@@ -127,4 +128,16 @@ async function vite(put,ok){
   assert.equal(existsSync(join(project,'dist')),false)
   assert.equal(existsSync(join(project,'node_modules')),false)
   console.log('PASS Vite production build with lock-only broker')
+  const dev=await ok('dev',{keepPreview:true})
+  try{
+    const url=dev.preview.url
+    assert.match(await (await fetch(url)).text(),/vite\/client/)
+    const ts=await fetch(new URL('/main.ts',url),{headers:{referer:url}})
+    assert.equal(ts.status,200)
+    const js=await ts.text()
+    assert.match(js,/Rendered/)
+    assert.doesNotMatch(js,/title: string/)
+    assert.equal((await fetch(new URL('/package.json',url),{headers:{referer:url}})).status,404)
+    console.log('PASS Vite dev renders modules via isolated streams')
+  }finally{await dev.preview.close()}
 }
