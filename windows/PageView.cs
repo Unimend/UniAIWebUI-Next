@@ -128,7 +128,9 @@ internal sealed class PageView : Form {
                 Emit("READY");
             }
         }catch(Exception ex){
-            Console.Error.WriteLine("PageView: "+ex.GetType().Name);
+            string detail=(ex.Message??"").Replace("\r"," ").Replace("\n"," ").Trim();
+            if(detail.Length>160)detail=detail.Substring(0,160);
+            Console.Error.WriteLine("PageView: "+ex.GetType().Name+(detail.Length>0?" - "+detail:""));
             result=1;
             if(!IsDisposed)Close();
         }

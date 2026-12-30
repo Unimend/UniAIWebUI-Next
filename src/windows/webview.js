@@ -21,7 +21,7 @@ function launch(url,steps,signal){
   }
   const child=spawn(exe,[inspect?'--inspect':'--display'],{cwd,env,windowsHide:inspect,stdio:['pipe','pipe','pipe']})
   const ready=Promise.withResolvers()
-  let output='',closed=false,force
+  let output='',errBuf='',closed=false,force
   const close=()=>{
     if(closed)return
     closed=true
@@ -33,7 +33,8 @@ function launch(url,steps,signal){
   const done=new Promise(resolve=>{
     child.once('error',()=>ready.reject(new Error('网页检查程序无法启动')))
     child.stdin.on('error',()=>{})
-    child.stderr.resume()
+    child.stderr.setEncoding('utf8')
+    child.stderr.on('data',chunk=>{if(errBuf.length<512)errBuf+=chunk.slice(0,512-errBuf.length)})
     child.stdout.setEncoding('utf8')
     child.stdout.on('data',chunk=>{
       output+=chunk
@@ -49,7 +50,10 @@ function launch(url,steps,signal){
       closed=true
       signal?.removeEventListener('abort',close)
       if(inspect&&code===0&&output.length<=8192)ready.resolve(output)
-      else ready.reject(new Error('暂时无法显示本机预览，请检查 Edge WebView2'))
+      else{
+        const detail=errBuf.replace(/[A-Za-z]:\\[^\s]+/g,'').replace(/[\0-\x1f\x7f]+/g,' ').trim().slice(0,200)
+        ready.reject(new Error(detail?`暂时无法显示本机预览（${detail}），请检查 Edge WebView2`:'暂时无法显示本机预览，请检查 Edge WebView2'))
+      }
       try{
         if(privateDirectory(cwd)===id)await rm(cwd,{recursive:true,force:true,maxRetries:6,retryDelay:150})
       }catch{}

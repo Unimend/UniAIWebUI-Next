@@ -51,7 +51,8 @@ function front(tries=0){
     if(m.op==='failed')return failure(m.reason)
     if(m.op==='ready'){
       clearTimeout(watchdog)
-      if(!ready)write('READY '+token)
+      const actualPort=Number.isInteger(m.port)?m.port:port
+      if(!ready)write(actualPort===4397?'READY '+token:'READY '+token+' '+actualPort)
       ready=true
       return
     }

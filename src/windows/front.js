@@ -34,10 +34,23 @@ process.on('message',m=>{
   if(m.op==='start' && !server){
     const {token,workspace,port}=m
     check(/^[0-9a-f]{64}$/.test(token),'窗口标识无效')
+    let activePort=port,retried=false
     server=deskWeb({port,workspace,send,notifications,ensureRuntime:async()=>{},
-      authorize:req=>req.headers.host==='127.0.0.1:'+port && req.headers['x-uniai-window']===token})
-    server.once('error',e=>{process.send({op:'failed',reason:e.code==='EADDRINUSE'?'端口已占用':'无法启动本地窗口服务'})})
-    server.listen({host:'127.0.0.1',port,exclusive:true},()=>process.send({op:'ready'}))
+      authorize:req=>req.headers.host==='127.0.0.1:'+activePort && req.headers['x-uniai-window']===token})
+    server.on('error',e=>{
+      if(e.code==='EADDRINUSE' && !retried){
+        retried=true
+        server.listen({host:'127.0.0.1',port:0,exclusive:true})
+        return
+      }
+      process.send({op:'failed',reason:e.code==='EADDRINUSE'?'端口已占用':'无法启动本地窗口服务'})
+    })
+    server.once('listening',()=>{
+      const addr=server.address()
+      activePort=addr && typeof addr==='object'?addr.port:port
+      process.send({op:'ready',port:activePort})
+    })
+    server.listen({host:'127.0.0.1',port,exclusive:true})
   }else if(m.op==='cursor'){
     last=m.cursor
     for(const notify of streams)notify(last)

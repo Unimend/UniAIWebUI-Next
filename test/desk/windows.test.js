@@ -1,5 +1,7 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
+import {spawn} from 'node:child_process'
+import {createServer} from 'node:net'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {mkdirSync,mkdtempSync,realpathSync,rmSync,writeFileSync,readdirSync,lstatSync} from 'node:fs'
@@ -271,4 +273,51 @@ test('renew-session command marks a thread for a fresh session on next send',asy
     rt.command({key:'cmd-renew-session-1',op:'renew-session',thread})
     assert.equal(rt.store.thread(thread).needsRenew,true)
   }finally{await rt.close()}
+})
+test('windows host falls back to an ephemeral port when 4397 is busy',async t=>{
+  const local=temp(t)
+  mkdirSync(join(local,'UniAIWebUI-Next'))
+  const blocker=createServer()
+  let holding=false
+  await new Promise((resolve,reject)=>{
+    blocker.once('error',e=>{if(e.code==='EADDRINUSE')resolve();else reject(e)})
+    blocker.listen({host:'127.0.0.1',port:4397,exclusive:true},()=>{holding=true;resolve()})
+  })
+  t.after(()=>holding?new Promise(r=>blocker.close(()=>r())):undefined)
+
+  const env={LOCALAPPDATA:local,UNIAI_DESKTOP:'1',PATH:join(process.env.SystemRoot,'System32')}
+  for(const key of ['SystemRoot','WINDIR','TEMP','TMP','USERPROFILE','APPDATA','ProgramData','SystemDrive','ProgramFiles','ProgramFiles(x86)','CommonProgramFiles','COMPUTERNAME','USERNAME','USERDOMAIN']){
+    if(process.env[key])env[key]=process.env[key]
+  }
+  const child=spawn(process.execPath,['--disable-warning=ExperimentalWarning',join(ROOT,'src/windows/host.js')],{
+    cwd:ROOT,env,windowsHide:true,stdio:['pipe','pipe','pipe']
+  })
+  let out='',err=''
+  child.stderr.setEncoding('utf8')
+  child.stderr.on('data',c=>{err+=c})
+  const readyLine=await new Promise((resolve,reject)=>{
+    const timer=setTimeout(()=>reject(new Error('host startup timed out: '+out+' '+err)),15000)
+    child.stdout.setEncoding('utf8')
+    child.stdout.on('data',chunk=>{
+      out+=chunk
+      const m=/^(READY [0-9a-f]{64}(?: \d+)?|ERROR .*)$/m.exec(out)
+      if(m){clearTimeout(timer);resolve(m[1])}
+    })
+    child.once('exit',code=>{clearTimeout(timer);reject(new Error('host exited early ('+code+'): '+out+' '+err))})
+  })
+  try{
+    assert.match(readyLine,/^READY [0-9a-f]{64} \d+$/,readyLine)
+    const [,token,portStr]=readyLine.split(' ')
+    const port=Number(portStr)
+    assert.ok(port!==4397 && port>1024 && port<=65535,'unexpected fallback port '+port)
+    const resp=await fetch('http://127.0.0.1:'+port+'/',{headers:{'x-uniai-window':token}})
+    assert.equal(resp.status,200)
+  }finally{
+    await new Promise(resolve=>{
+      const killTimer=setTimeout(()=>{child.kill();resolve()},5000)
+      child.once('exit',()=>{clearTimeout(killTimer);resolve()})
+      if(child.stdin.writable)child.stdin.write('quit\n')
+      else child.kill()
+    })
+  }
 })

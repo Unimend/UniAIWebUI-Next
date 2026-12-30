@@ -73,6 +73,7 @@ export async function checkPage(url,signal,steps=[]){
     return {ok,output:engine+' 渲染检查\n'+lines.join('\n'),metrics:samples,hash:sha(JSON.stringify([steps,samples]))}
   }catch(e){
     signal.throwIfAborted()
-    throw new Error(engine+' 未能完整渲染本机页面，未通过检查。')
+    const msg=windows && typeof e?.message==='string' && e.message.startsWith('暂时无法显示本机预览')?e.message:''
+    throw new Error(msg || engine+' 未能完整渲染本机页面，未通过检查。')
   }
 }

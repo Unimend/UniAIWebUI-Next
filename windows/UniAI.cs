@@ -3,6 +3,7 @@ using System.Diagnostics;
 using System.Drawing;
 using System.IO;
 using System.Reflection;
+using System.Runtime.InteropServices;
 using System.Security.AccessControl;
 using System.Security.Principal;
 using System.Text;
@@ -82,13 +83,34 @@ internal static class Program {
 }
 
 internal sealed class DeskWindow : Form {
-    const string Home = "http://127.0.0.1:4397/";
+    [StructLayout(LayoutKind.Sequential)]
+    struct Limits {
+        public long processTime, jobTime;
+        public uint flags;
+        public UIntPtr minWorking, maxWorking;
+        public uint processes;
+        public UIntPtr affinity;
+        public uint priority, scheduling;
+        public ulong readCount, writeCount, otherCount, readBytes, writeBytes, otherBytes;
+        public UIntPtr processMemory, jobMemory, peakProcess, peakJob;
+    }
+    [DllImport("kernel32.dll", SetLastError = true)]
+    static extern IntPtr CreateJobObject(IntPtr attributes, IntPtr name);
+    [DllImport("kernel32.dll", SetLastError = true)]
+    static extern bool SetInformationJobObject(IntPtr job, int kind, ref Limits info, int size);
+    [DllImport("kernel32.dll", SetLastError = true)]
+    static extern bool AssignProcessToJobObject(IntPtr job, IntPtr process);
+    [DllImport("kernel32.dll")]
+    static extern bool CloseHandle(IntPtr handle);
+
+    string home = "http://127.0.0.1:4397/";
     readonly Label status = new Label();
     readonly WebView2 view = new WebView2();
     readonly NotifyIcon tray = new NotifyIcon();
     readonly System.Windows.Forms.Timer poll = new System.Windows.Forms.Timer();
     readonly TaskCompletionSource<string> start = new TaskCompletionSource<string>();
     Process runtime;
+    IntPtr job = IntPtr.Zero;
     bool quitting, finished, failed;
     readonly TaskCompletionSource<bool> background = new TaskCompletionSource<bool>();
     string token;
@@ -131,6 +153,7 @@ internal sealed class DeskWindow : Form {
             tray.Visible = false;
             tray.Dispose();
             if (runtime != null) runtime.Dispose();
+            if (job != IntPtr.Zero) { CloseHandle(job); job = IntPtr.Zero; }
         };
     }
     void Restore() {
@@ -194,6 +217,19 @@ internal sealed class DeskWindow : Form {
             Close();
         });
         if (!runtime.Start()) throw new Exception("未能打开内置任务服务。");
+        try {
+            IntPtr hJob = CreateJobObject(IntPtr.Zero, IntPtr.Zero);
+            if (hJob != IntPtr.Zero) {
+                var info = new Limits();
+                info.flags = 0x2000;
+                if (SetInformationJobObject(hJob, 9, ref info, Marshal.SizeOf(typeof(Limits))) &&
+                    AssignProcessToJobObject(hJob, runtime.Handle)) {
+                    job = hJob;
+                } else {
+                    CloseHandle(hJob);
+                }
+            }
+        } catch {}
         runtime.BeginOutputReadLine();
         runtime.BeginErrorReadLine();
     }
@@ -266,8 +302,16 @@ internal sealed class DeskWindow : Form {
             var environment = await CoreWebView2Environment.CreateAsync(null, Path.Combine(Program.Data,"WebView2"));
             await view.EnsureCoreWebView2Async(environment);
             if (await Task.WhenAny(start.Task, Task.Delay(25000)) != start.Task) throw new Exception("工作台启动超时，请重新打开。");
-            token = await start.Task;
-            if (token.Length != 64) throw new Exception("无法确认本机工作台。");
+            string readyPayload = await start.Task;
+            string[] parts = readyPayload.Split(' ');
+            if (parts.Length < 1 || parts.Length > 2 || parts[0].Length != 64) throw new Exception("无法确认本机工作台。");
+            token = parts[0];
+            if (parts.Length == 2) {
+                int actualPort;
+                if (!Int32.TryParse(parts[1], out actualPort) || actualPort <= 1024 || actualPort > 65535)
+                    throw new Exception("无法确认本机工作台端口。");
+                home = "http://127.0.0.1:" + actualPort + "/";
+            }
             var c = view.CoreWebView2;
             c.Settings.AreDevToolsEnabled = false;
             c.Settings.AreHostObjectsAllowed = false;
@@ -278,14 +322,32 @@ internal sealed class DeskWindow : Form {
             c.Settings.AreDefaultContextMenusEnabled = false;
             c.Settings.IsPasswordAutosaveEnabled = false;
             c.Settings.IsGeneralAutofillEnabled = false;
-            c.NavigationStarting += (s,e)=>{if (!e.Uri.StartsWith(Home, StringComparison.Ordinal)) e.Cancel = true;};
-            c.NewWindowRequested += (s,e)=>{e.Handled = true;};
-            c.PermissionRequested += (s,e)=>{e.State = CoreWebView2PermissionState.Deny;};
-            c.DownloadStarting += (s,e)=>{e.Cancel = true;};
+            c.NavigationStarting += (s,e)=>{if (!e.Uri.StartsWith(home, StringComparison.Ordinal)) e.Cancel = true;};
+            c.NewWindowRequested += (s,e)=>{
+                e.Handled = true;
+                if (String.IsNullOrEmpty(e.Uri)) return;
+                if (e.Uri.StartsWith(home, StringComparison.Ordinal)) {
+                    view.Source = new Uri(e.Uri);
+                } else if (!Program.Test && e.Uri.StartsWith("https://", StringComparison.OrdinalIgnoreCase)) {
+                    try { Process.Start(e.Uri); } catch {}
+                }
+            };
+            c.PermissionRequested += (s,e)=>{
+                if (e.PermissionKind == CoreWebView2PermissionKind.ClipboardRead &&
+                    e.Uri != null && e.Uri.StartsWith(home, StringComparison.Ordinal))
+                    e.State = CoreWebView2PermissionState.Allow;
+                else
+                    e.State = CoreWebView2PermissionState.Deny;
+            };
+            c.DownloadStarting += (s,e)=>{
+                if (e.DownloadOperation == null || String.IsNullOrEmpty(e.DownloadOperation.Uri) ||
+                    !e.DownloadOperation.Uri.StartsWith("blob:" + home, StringComparison.Ordinal))
+                    e.Cancel = true;
+            };
             c.AddWebResourceRequestedFilter("*", CoreWebView2WebResourceContext.All);
             c.WebResourceRequested += (s,e)=>{
                 string url = e.Request.Uri;
-                if (url.StartsWith(Home, StringComparison.Ordinal)) e.Request.Headers.SetHeader("X-UniAI-Window", token);
+                if (url.StartsWith(home, StringComparison.Ordinal)) e.Request.Headers.SetHeader("X-UniAI-Window", token);
                 else if (url.StartsWith("http:", StringComparison.OrdinalIgnoreCase) || url.StartsWith("https:", StringComparison.OrdinalIgnoreCase))
                     e.Response = environment.CreateWebResourceResponse(null, 403, "Blocked", "");
             };
@@ -296,7 +358,7 @@ internal sealed class DeskWindow : Form {
                 view.BringToFront();
                 view.Focus();
             };
-            view.Source = new Uri(Home);
+            view.Source = new Uri(home);
             if (Program.Test) {
                 await CheckDesktop();
                 Program.Report("Desktop tasks settled. Requesting idle shutdown.");

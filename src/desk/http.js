@@ -16,7 +16,7 @@ const names = new Map([['/','index.html'],['/proof','index.html'],
 // The same origin, cursor stream, payload checks and static asset list apply
 // to the browser on macOS and to the private WebView on Windows.
 export function deskWeb({port,workspace,notifications,ensureRuntime,send:sendRuntime,authorize}) {
-  return createServer(async (req,res) => {
+  const server = createServer(async (req,res) => {
     res.setHeader('Cache-Control','no-store')
     res.setHeader('X-Content-Type-Options','nosniff')
     res.setHeader('Referrer-Policy','no-referrer')
@@ -24,7 +24,9 @@ export function deskWeb({port,workspace,notifications,ensureRuntime,send:sendRun
     res.setHeader('Content-Security-Policy',"default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
     try {
       const host = req.headers.host
-      check(['127.0.0.1:' + port,'localhost:' + port].includes(host),'仅限本机')
+      const addr = server.address()
+      const boundPort = addr && typeof addr === 'object' ? addr.port : port
+      check(['127.0.0.1:' + boundPort,'localhost:' + boundPort].includes(host),'仅限本机')
       if (authorize && !authorize(req)) {
         req.resume()
         return reply(res,null,new Error('仅允许本机工作台窗口访问'),403)
@@ -58,4 +60,5 @@ export function deskWeb({port,workspace,notifications,ensureRuntime,send:sendRun
       return night(pathname,searchParams,send,res)
     } catch (e) { reply(res,null,e,req.method === 'GET' ? 404:400) }
   })
+  return server
 }
