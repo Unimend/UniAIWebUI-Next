@@ -116,7 +116,7 @@ async function vite(put,ok){
   // Use the pinned CLI outside the product to prepare a throwaway public lock,
   // without installing anything on the machine or running lifecycle hooks.
   const npm=join(process.argv[2],'UniAI-Runtime','npm','bin','npm-cli.js')
-  put('package.json',{name:'vite-demo',version:'1.0.0',type:'module',devDependencies:{vite:'8.4.6'},scripts:{dev:'vite',build:'vite build'}})
+  put('package.json',{name:'vite-demo',version:'1.0.0',type:'module',devDependencies:{vite:'8.4.6'},scripts:{dev:'vite',build:'vite build',test:'node test.js'}})
   put('index.html','<!doctype html><html><head><meta charset="utf-8"></head><body><main>Starting</main><script type="module" src="/main.ts"></script></body></html>')
   put('main.ts','const title: string = "Rendered"; document.querySelector("main")!.textContent=title;')
   execFileSync(process.execPath,[npm,'install','--package-lock-only','--registry=https://registry.npmjs.org/','--ignore-scripts','--no-fund','--no-audit'],
