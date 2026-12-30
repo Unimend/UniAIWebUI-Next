@@ -11,7 +11,7 @@ import { buildArgs, inspectBuild } from './build.js'
 
 // Check the executable only. Subscription sign-in is a provider concern.
 export function executorStatus(platform=process.platform) {
-  if(platform==='win32' && process.platform==='win32')return {available:true,version:'windows-preview',desktop:true,
+  if(platform==='win32' && process.platform==='win32')return {available:true,version:'0.4.0-win-preview.2',desktop:true,
     detail:'Windows · 在独立副本中运行脚本，优先使用兼容的 Codex MXC，也支持 Windows AppContainer。无需 GPT 登录。'}
   try {
     check(platform==='darwin','工程执行器需要 macOS。')

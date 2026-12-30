@@ -36,6 +36,7 @@ $CompileArgs = @('/nologo','/target:winexe','/platform:x64','/optimize+','/codep
     "/out:$Payload\UniAI.exe","/win32icon:$Work\UniAI.ico",'/win32manifest:windows\app.manifest','windows\UniAI.cs')
 & $Compiler @CompileArgs
 if ($LASTEXITCODE) { throw 'Desktop compilation failed' }
+if ((Get-Item "$Payload\UniAI.exe").VersionInfo.ProductVersion -ne '0.4.0-win-preview.2') { throw 'Unexpected desktop version' }
 Write-Host 'PASS compiled desktop for x64'
 [void][IO.Directory]::CreateDirectory($Output)
 if (Test-Path $Zip) { throw 'Move the previous dist archive out of the way first.' }
@@ -67,7 +68,7 @@ if ($env:GITHUB_ACTIONS -eq 'true') {
     $Done = $Desktop.WaitForExit(110000)
     if (Test-Path $Log) { Get-Content -LiteralPath $Log }
     if (!$Done -or $Desktop.ExitCode -ne 0 -or !(Test-Path $Log) -or
-        !(Select-String -LiteralPath $Log -Pattern '^PASS Windows WebView2 rendered' -Quiet)) {
+        !(Select-String -LiteralPath $Log -Pattern '^PASS packaged UI ran npm test' -Quiet)) {
         throw "Standalone window did not pass, exit $($Desktop.ExitCode)"
     }
     Write-Host 'PASS desktop application and exit'

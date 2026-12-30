@@ -40,6 +40,7 @@ export async function windowsJob(base,job,signal){
     ...(kind==='install'?['ci','--install-links']:['run',kind])]
   const spec=await selectBackend(base,'node',args,{},signal)
   const result=await captured(spec,signal,kind==='install'?150000:90000)
+  if(kind==='test'&&result.backend==='Windows AppContainer')result.backend+=' · Node 内置测试默认共用一个沙箱内进程'
   if(!result.ok&&!online&&kind==='install'&&/ENOTCACHED/.test(result.stderr))result.reason='离线副本中没有锁定依赖，请在工程工具中单独确认一次联网安装。'
   return result
 }

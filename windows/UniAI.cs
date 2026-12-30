@@ -15,7 +15,7 @@ using Microsoft.Web.WebView2.WinForms;
 [assembly:AssemblyTitle("UniAI")]
 [assembly:AssemblyDescription("UniAIWebUI Next - Windows desktop")]
 [assembly:AssemblyVersion("0.4.0.0")]
-[assembly:AssemblyInformationalVersion("0.4.0-preview.1")]
+[assembly:AssemblyInformationalVersion("0.4.0-win-preview.2")]
 
 internal static class Program {
     internal static readonly string Folder = AppDomain.CurrentDomain.BaseDirectory;
@@ -245,6 +245,19 @@ internal sealed class DeskWindow : Form {
         await c.ExecuteScriptAsync("document.querySelector('.project-panel [data-tool=browser]').click()");
         await WaitFor("document.querySelector('.project-result pre')?.textContent.includes('390 ×')","WebView2 project check");
         Program.Report("PASS Windows UI opened engineering tools and checked both viewports.");
+        // Only this run's newly created practice workspace, never a folder
+        // passed by the environment or a path from a user's project.
+        string practice=Path.GetDirectoryName(results[0]);
+        using(var file=new FileStream(Path.Combine(practice,"package.json"),FileMode.CreateNew,FileAccess.Write))
+        using(var writer=new StreamWriter(file,new UTF8Encoding(false)))
+            writer.Write("{\"name\":\"ui-demo\",\"version\":\"1.0.0\",\"scripts\":{\"test\":\"node check.cjs\"}}");
+        using(var file=new FileStream(Path.Combine(practice,"check.cjs"),FileMode.CreateNew,FileAccess.Write))
+        using(var writer=new StreamWriter(file,new UTF8Encoding(false)))
+            writer.Write("const fs=require('node:fs');if(!fs.readFileSync('index.html','utf8').includes('夏夜'))process.exit(1);fs.writeFileSync('task-only.txt','copy');console.log('PROJECT-TEST-PASS')");
+        await c.ExecuteScriptAsync("document.querySelector('.project-panel [data-tool=test]').click()");
+        await WaitFor("document.querySelector('.project-result pre')?.textContent.includes('PROJECT-TEST-PASS')","running npm test from the project panel");
+        if(File.Exists(Path.Combine(practice,"task-only.txt")))throw new Exception("Script wrote to the source project.");
+        Program.Report("PASS packaged UI ran npm test in a private copy and preserved the practice folder.");
     }
     async void Open(object sender, EventArgs args) {
         try {
