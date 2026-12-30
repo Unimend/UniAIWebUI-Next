@@ -202,7 +202,6 @@ export class Runtime {
       }
       const t = store.thread(command.thread)
       if(['project-run','cancel-tool','stop-preview'].includes(op)){
-        check(process.platform!=='win32','Windows 预览版只支持文本修改、静态检查和对话内网页预览')
         const job=this.projectJobs.begin(t,command)
         after=job.start
         return {thread:t.id,job:job.id}
@@ -230,7 +229,6 @@ export class Runtime {
       if (op === 'permission') {
         check(t.path && !store.active(t.id), '只能在空闲项目中调整权限')
         check(!this.projectJobs.active.has(t.id) && (command.projectTools===undefined || typeof command.projectTools==='boolean'),'工程操作正在运行或权限无效')
-        check(process.platform!=='win32' || !command.projectTools,'Windows 预览版不运行工程脚本')
         t.projectTools=command.projectTools===true
         check(['read','confirm'].includes(command.permission) && Array.isArray(command.collaborators), '项目权限无效')
         t.permission = command.permission

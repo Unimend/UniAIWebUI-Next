@@ -239,7 +239,7 @@ function sidebar() {
   $('title').title=t?.path ?? ''
   $('type').textContent=t?.path ? '项目管家' : t ? '独立对话' : ''
   document.title=(t?.title || '本地工作台') + ' · UniAI'
-  $('tools').innerHTML=t ? tool('search','search','搜索原文') + (t.path ? tool('files','folder','工程文件') + (view.executor?.desktop?'':tool('project-tools','terminal','工程工具')) + tool('memory','book','项目记忆') + tool('settings','settings','项目权限') : tool('handoff-jobs','book','阶段摘要')) : ''
+  $('tools').innerHTML=t ? tool('search','search','搜索原文') + (t.path ? tool('files','folder','工程文件') + tool('project-tools','terminal','工程工具') + tool('memory','book','项目记忆') + tool('settings','settings','项目权限') : tool('handoff-jobs','book','阶段摘要')) : ''
   if (view.toolRunning || live()?.activeTool) $('tools').querySelector('[data-op=project-tools]')?.classList.add('tool-busy')
 }
 function welcome() {
@@ -250,7 +250,7 @@ function welcome() {
     <h1>${project ? '想在这个项目里做什么？' : '今天想做点什么？'}</h1>
     <p>${project ? esc(t.title) + '　·　' + permissionLabel(t) : '打开一个本机项目，与专属管家协作。也可以直接开始独立对话。'}</p>
     <div class="suggest">
-    ${project ? button('files','查看工程文件','folder') + (view.executor?.desktop?'':button('project-tools','工程工具','terminal')) + button('suggest',example?'创建名为「山间小屋」的网页':'梳理项目结构','branch') + (example?button('suggest','慢速并行检查工程','clock'):'') :
+    ${project ? button('files','查看工程文件','folder') + button('project-tools','工程工具','terminal') + button('suggest',example?'创建名为「山间小屋」的网页':'梳理项目结构','branch') + (example?button('suggest','慢速并行检查工程','clock'):'') :
       button('open','选择项目文件夹','folderPlus','','primary') + button('practice','离线试用','play')}
     </div>
     </div>`
@@ -549,8 +549,8 @@ function settings() {
   showModal('settings','项目权限',`<p class="path">${esc(t.path)}</p>
     <label for="permission">工程文件</label><select id="permission" ${enable}><option value="read">只读访问</option><option value="confirm" ${t.permission==='confirm' && t.approvalMode!=='ai'?'selected':''}>每次写入前由我确认</option><option value="ai" ${t.approvalMode==='ai'?'selected':''}>AI 自动审批小型改动</option></select>
     <p class="tiny">AI 审批会用管家同一订阅另开独立会话核对本轮需求与改动，产生额外用量。通过后直接写入项目。删除、敏感文件、带附件的请求及审批存疑时仍需你确认。</p>
-    ${view.executor?.desktop?'':`<label class="checkbox project-consent"><input type="checkbox" id="project-tools-permission" ${t.projectTools?'checked':''} ${enable}>允许管家主动运行离线工程工具</label>
-    <p class="tiny">可在隔离副本中执行工程测试与构建脚本、检查网页和 C#、查看 Git 状态。仅对可信工程开启，联网安装须单独确认。</p>`}
+    <label class="checkbox project-consent"><input type="checkbox" id="project-tools-permission" ${t.projectTools?'checked':''} ${enable}>允许管家主动运行离线工程工具</label>
+    <p class="tiny">可在隔离副本中执行工程测试与构建脚本、检查网页和 C#、查看 Git 状态。仅对可信工程开启，联网安装须单独确认。</p>
     <p class="tiny">${esc(view.executor?.detail??'')}</p>
     <label>还允许这些客户端参与协作</label>
     <p class="tiny">默认只使用下方所选客户端。勾选后，管家可将必要的工程材料交给其他客户端，使用各自订阅。离线演练始终只在本机进行。</p>

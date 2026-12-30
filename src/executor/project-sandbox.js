@@ -141,6 +141,7 @@ export function sandboxDev(base) {
 // command and any background children cannot be reused as a dev server.
 export async function sandboxProjectJob(base,job,signal) {
   signal?.throwIfAborted()
+  if(process.platform==='win32')return (await import('../windows/jobs.js')).windowsJob(base,job,signal)
   check(process.platform==='darwin','工程执行需要 macOS 系统沙箱')
   const {args,cwd,env}=launch(base,job)
   const child=spawn('/usr/bin/sandbox-exec',args,{cwd,env,stdio:['ignore','pipe','pipe'],detached:true})

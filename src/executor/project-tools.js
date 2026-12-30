@@ -95,8 +95,10 @@ async function git(ctx,tool,project,snapshot,signal) {
   const gitDir=join(rootOf(project),'.git')
   check(info(gitDir)?.isDirectory(),'当前目录不是独立的本机 Git 仓库')
   const id=directory(gitDir),rows=[]
+  let backend
   for(const cached of tool==='git-diff'?[true,false]:[false]){
     const response=await sandboxProjectJob(ctx.base,{kind:tool,cached,gitDir},signal)
+    backend=response.backend
     if(!response.ok)return response
     check(!response.truncated,'Git 输出太长，请缩小工程范围')
     for(const record of response.stdout.split('\0')) {
@@ -108,7 +110,7 @@ async function git(ctx,tool,project,snapshot,signal) {
   }
   check(directory(gitDir)===id,'Git 仓库在执行时发生变化')
   const header=tool==='git-status'?'Git 状态 · 暂存区/工作区':'Git 差异 · 新增行数 / 删除行数（不含未跟踪文件）'
-  return {ok:true,exitCode:0,stdout:[header,...(rows.length?rows:['范围内没有变化'])].join('\n'),stderr:''}
+  return {ok:true,backend,exitCode:0,stdout:[header,...(rows.length?rows:['范围内没有变化'])].join('\n'),stderr:''}
 }
 
 export async function closeProjectTools(){
@@ -125,7 +127,7 @@ export async function runProjectTool(options) {
     Object.keys(options).every(n=>['project','tool','ws','signal','online','keepPreview'].includes(n)),'未知工程操作或额外参数')
   check(typeof online==='boolean'&&(!online||tool==='install'&&!ws),'联网只支持用户另行确认的单次隔离安装')
   check(typeof keepPreview==='boolean'&&(!keepPreview||tool==='preview'||tool==='dev'),'仅预览可保留本机服务')
-  check(process.platform==='darwin','工程工具需要 macOS')
+  check(process.platform==='darwin'||process.platform==='win32','工程工具需要 macOS 或 Windows')
   check(running<4,'当前正在运行的工程操作较多，请稍后重试')
   signal?.throwIfAborted()
   const start=Date.now(),ctx=scratch(project)
@@ -186,7 +188,7 @@ export async function runProjectTool(options) {
       description+=' · 仅此工程、同一清单，至多复用 30 分钟'
     }
     const omitted=snap.omitted.size?'未复制 '+snap.omitted.size+' 项特殊、过大或疑似私密的文件':''
-    const log=redact([description,omitted,result.reason,result.stdout,result.stderr].filter(Boolean).join('\n'))
+    const log=redact([description,result.backend,omitted,result.reason,result.stdout,result.stderr].filter(Boolean).join('\n'))
     const truncated=result.truncated||log.includes('〔中间输出已省略〕')
     return {tool,ok:result.ok,exitCode:result.exitCode,ms:Date.now()-start,hash,
       output:(log||(result.ok?'操作完成':'工程操作未完成'))+(truncated?'\n〔部分输出已省略〕':''),

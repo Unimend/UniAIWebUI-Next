@@ -81,7 +81,7 @@ try{
   assert.match(new TextDecoder().decode((await reader.read()).value),/data: \d+/)
   await reader.cancel()
   await assert.rejects(command({op:'open',client:'local',path:account}))
-  await assert.rejects(command({op:'project-run',tool:'test',thread}))
+  await assert.rejects(command({op:'project-run',tool:'test',args:['unlisted'],thread}))
   console.log('PASS SSE cursor, Chinese project name, data directory and command restrictions')
   const send={key:randomUUID(),op:'send',client:'local',thread,text:'创建一个名为「松间」的网页'}
   const {batch}=await command(send)

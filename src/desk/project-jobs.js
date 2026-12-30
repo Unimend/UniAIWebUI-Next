@@ -18,7 +18,6 @@ export function toolPlan(run,tools,steps){
   if(tools===undefined)return []
   check(Array.isArray(tools) && tools.length && tools.length<=5 && new Set(tools).size===tools.length,'每步最多五项不同的工程操作')
   check(tools.every(s=>typeof s==='string' && Object.hasOwn(operations,s)),'仅支持工作台列出的工程操作，不能自定义命令')
-  check(process.platform!=='win32','Windows 预览版不支持此工程操作')
   check(run.thread.projectTools===true,'该项目未授权管家调用工程工具。请说明需要的操作，也可以从工作台手动运行。')
   check((run.b.tools?.length??0)+tools.length<=16,'当前批次工程操作次数已达上限')
   return tools
