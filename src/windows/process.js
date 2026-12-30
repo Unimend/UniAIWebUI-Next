@@ -52,6 +52,10 @@ export function jobEnv(base){
 function appContainer(base,kind,args,extra){
   const helper=trustedFile(join(RUNTIME,'ProjectHost.exe'))
   const env={...jobEnv(base),...extra,LOCALAPPDATA:process.env.LOCALAPPDATA}
+  // Node's built-in test runner normally starts each test file over
+  // another set of Windows pipes. Run its files in the same *sandboxed*
+  // Node process on AppContainer. The OS isolation and Job still apply.
+  if(kind==='node'&&args.at(-1)==='test')env.NODE_OPTIONS+=' --test-isolation=none'
   return {bin:helper,cwd:base,args:[kind,...args],env,label:'Windows AppContainer'}
 }
 const quote=JSON.stringify

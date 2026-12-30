@@ -43,11 +43,23 @@ if (Test-Path $Zip) { throw 'Move the previous dist archive out of the way first
 $Hash = (Get-FileHash -LiteralPath $Zip -Algorithm SHA256).Hash.ToLowerInvariant()
 [IO.File]::WriteAllText("$Zip.sha256", "$Hash  $Name.zip" + [char]10, [Text.UTF8Encoding]::new($false))
 Write-Host "Zip SHA256 $Hash"
+# Distribute a separate, dependency-free example, never a user workspace.
+$Demo="$Work\UniAI-Today"
+$DemoZip="$Output\UniAI-Today.zip"
+[void][IO.Directory]::CreateDirectory($Demo)
+foreach ($NameInDemo in @('index.html','today.js','today.css','today.test.js','package.json','build.js')){
+    Copy-Item "examples\today\$NameInDemo" $Demo
+}
+[IO.Compression.ZipFile]::CreateFromDirectory($Demo,$DemoZip,[IO.Compression.CompressionLevel]::Optimal,$true)
+$ExampleHash=(Get-FileHash -LiteralPath $DemoZip -Algorithm SHA256).Hash.ToLowerInvariant()
+[IO.File]::WriteAllText("$DemoZip.sha256", "$ExampleHash  UniAI-Today.zip" + [char]10, [Text.UTF8Encoding]::new($false))
 $Unpack = "$Work\独立 窗口"
 [IO.Compression.ZipFile]::ExtractToDirectory($Zip,$Unpack)
 $Extracted = "$Unpack\$Name"
 if ($env:GITHUB_ACTIONS -eq 'true') {
-    & "$Extracted\UniAI-Runtime\node.exe" windows/engine-check.js $Extracted
+    $TestSample = Join-Path $env:RUNNER_TEMP ("sample-" + [guid]::NewGuid())
+    [IO.Compression.ZipFile]::ExtractToDirectory($DemoZip,$TestSample)
+    & "$Extracted\UniAI-Runtime\node.exe" windows/engine-check.js $Extracted "$TestSample\UniAI-Today"
     if ($LASTEXITCODE) { throw 'Project execution checks failed' }
     & "$Extracted\UniAI-Runtime\node.exe" windows/smoke.js $Extracted
     if ($LASTEXITCODE) { throw 'Runtime or persistence checks failed' }

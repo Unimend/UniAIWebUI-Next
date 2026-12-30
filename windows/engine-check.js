@@ -1,7 +1,7 @@
 import {execFileSync} from 'node:child_process'
 import {randomUUID} from 'node:crypto'
 import {dirname,join} from 'node:path'
-import {copyFileSync,appendFileSync,mkdirSync,mkdtempSync,realpathSync,existsSync,readdirSync,writeFileSync,readFileSync} from 'node:fs'
+import {copyFileSync,cpSync,appendFileSync,mkdirSync,mkdtempSync,realpathSync,existsSync,readdirSync,writeFileSync,readFileSync} from 'node:fs'
 import {pathToFileURL} from 'node:url'
 import assert from 'node:assert/strict'
 import {release} from 'node:os'
@@ -39,6 +39,8 @@ try{
 }finally{task.drop()}
 await projects()
 await iteration()
+await csharp()
+if(process.argv[3])await example(process.argv[3])
 const probe=scratch(primary)
 try{
   await install('codex',{download:true,signal})
@@ -228,4 +230,72 @@ async function iteration(){
     console.log(ready.tools[1].output.slice(-240))
     console.log(ready.tools[2].output.slice(-240))
   }finally{await rt.close()}
+}
+
+async function example(folder){
+  const {runProjectTool,closeProjectTools}=await load('executor/project-tools')
+  const {checkPage}=await load('executor/page-check')
+  const source=chooseProject(folder)
+  try{
+    for(const tool of ['test','build','preview']){
+      const task=await runProjectTool({project:source,signal,tool,keepPreview:tool==='preview'})
+      if(!task.ok)console.log(task.output)
+      assert.equal(task.ok,true)
+      if(!task.preview)continue
+      const check=await checkPage(task.preview.url,signal,[
+        {click:'完成第1项',expect:'已完成 1 / 3'},
+        {click:'完成第2项',expect:'已完成 2 / 3'},
+        {click:'完成第3项',expect:'全部完成'},
+        {click:'重新开始',expect:'已完成 0 / 3'}
+      ])
+      console.log(check.output)
+      assert.equal(check.ok,true)
+    }
+    assert.equal(existsSync(join(folder,'dist')),false)
+    console.log('PASS downloadable example: real tests, build, buttons and reset')
+  }finally{await closeProjectTools()}
+}
+
+// Exercise the real compiler and the same Windows sandbox using an SDK in
+// the CI image, without redistributing Unity, claiming a licensed editor or
+// launching an editor with project scripts.
+async function csharp(){
+  const {runProjectTool}=await load('executor/project-tools')
+  const folder=join(local,'CSharp')
+  mkdirSync(join(folder,'Assets'),{recursive:true})
+  mkdirSync(join(folder,'ProjectSettings'))
+  writeFileSync(join(folder,'ProjectSettings','ProjectVersion.txt'),'m_EditorVersion: 2999.1.0f1\r\n')
+  const p=chooseProject(folder)
+  const check=()=>runProjectTool({project:p,tool:'unity',signal})
+  const missing=await check()
+  assert.equal(missing.ok,false)
+  assert.match(missing.output,/2999\.1\.0f1/)
+  const original=process.env.ProgramFiles
+  const sdk=join(original,'dotnet')
+  const newest=dir=>readdirSync(join(sdk,dir)).filter(n=>/^8\.0\.\d+$/.test(n)).sort((a,b)=>a.localeCompare(b,'en',{numeric:true})).pop()
+  const version=newest('sdk'),core=newest('shared/Microsoft.NETCore.App'),fxr=newest('host/fxr')
+  assert.ok(version&&core&&fxr,'Windows test image requires .NET 8')
+  const temporary=join(local,'Program Files')
+  const lib=join(temporary,'Unity/Hub/Editor/2999.1.0f1/Editor/Data')
+  const runtime=join(lib,'NetCoreRuntime')
+  const ref=join(lib,'NetStandard/ref/2.1.0')
+  for(const dir of [runtime,ref,join(lib,'Managed/UnityEngine')])mkdirSync(dir,{recursive:true})
+  copyFileSync(join(sdk,'dotnet.exe'),join(runtime,'dotnet.exe'))
+  for(const part of ['host/fxr/'+fxr,'shared/Microsoft.NETCore.App/'+core])cpSync(join(sdk,part),join(runtime,part),{recursive:true})
+  cpSync(join(sdk,'sdk',version,'Roslyn/bincore'),join(lib,'DotNetSdkRoslyn'),{recursive:true})
+  copyFileSync(join(sdk,'packs/NETStandard.Library.Ref/2.1.0/ref/netstandard2.1/netstandard.dll'),join(ref,'netstandard.dll'))
+  try{
+    process.env.ProgramFiles=temporary
+    const src=join(folder,'Assets','Sample.cs')
+    writeFileSync(src,'#if !UNITY_EDITOR_WIN\n#error Wrong platform\n#endif\npublic class Sample { public int GetValue() => 17; }')
+    const compiled=await check()
+    if(!compiled.ok)console.log('Roslyn positive check:',compiled.output.slice(-700))
+    assert.equal(compiled.ok,true)
+    writeFileSync(src,'public class Missing {')
+    const bad=await check()
+    assert.equal(bad.ok,false)
+    assert.match(bad.output,/CS1513/)
+    assert.deepEqual(readdirSync(join(folder,'Assets')),['Sample.cs'])
+    console.log('PASS independent .NET Roslyn compile, syntax failure and missing Unity version (synthetic layout)')
+  }finally{process.env.ProgramFiles=original}
 }

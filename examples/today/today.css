@@ -1,0 +1,27 @@
+*{box-sizing:border-box}
+:root{color-scheme:dark;--accent:#c4ef85;--ink:#f6f6f3;--muted:#a5aaa7;--edge:#333835}
+body{margin:0;min-height:100svh;display:grid;place-items:center;background:#111412;color:var(--ink);font:16px/1.5 system-ui,"Microsoft YaHei",sans-serif}
+main{width:min(92vw,550px);padding:clamp(18px,5vw,36px) 0}
+header,section,footer,li{display:flex;gap:16px;align-items:center}
+header{font-size:14px;letter-spacing:.08em;color:var(--muted)}
+.sun{height:16px;width:30px;background:var(--accent);border-radius:20px 20px 1px 1px}
+h1{font-size:clamp(40px,8vw,60px);letter-spacing:.02em;margin:16px 0 30px;font-weight:650}
+p{margin:0;font-size:14px;color:var(--accent);font-variant-numeric:tabular-nums}
+progress{appearance:none;flex:1;min-width:14px;width:20px;height:5px;border:none;background:var(--edge);accent-color:var(--accent)}
+progress::-webkit-progress-bar{background:var(--edge)}
+progress::-webkit-progress-value{background:var(--accent)}
+ol{margin:16px 0 26px;padding:0}
+li{gap:12px;list-style:none;border-bottom:1px solid var(--edge);min-height:76px}
+button,input{font:inherit;color:inherit;background:none;border:0;outline-offset:3px}
+button{cursor:pointer}
+button:focus-visible,input:focus-visible{outline:2px solid var(--accent);border-radius:8px}
+li button{flex:none;height:44px;width:44px;display:grid;place-items:center}
+li button::before{content:"";width:23px;height:23px;border:1px solid #9ba59f;border-radius:50%;line-height:22px;font-weight:800}
+li button:hover::before{border-color:var(--accent)}
+li button[aria-pressed=true]::before{content:"✓";background:var(--accent);border-color:var(--accent);color:#182018}
+input{flex:1;min-width:0;padding:5px;font-size:clamp(16px,3.2vw,20px)}
+li button[aria-pressed=true]+input{color:var(--muted);text-decoration:line-through}
+footer{justify-content:space-between;flex-wrap:wrap;color:var(--muted)}
+small{font-size:12px}
+#reset{font-size:14px;padding:10px 16px;border:1px solid #454e48;border-radius:10px;color:var(--ink)}
+#reset:hover{border-color:var(--accent);color:var(--accent)}

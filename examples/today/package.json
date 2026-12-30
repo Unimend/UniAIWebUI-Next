@@ -1,0 +1,9 @@
+{
+  "name": "uniai-today",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "test": "node --test today.test.js",
+    "build": "node build.js"
+  }
+}
