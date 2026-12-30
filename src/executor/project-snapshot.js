@@ -5,7 +5,7 @@ import {
 import {tmpdir} from 'node:os'
 import {dirname,join,relative,sep} from 'node:path'
 import {setImmediate} from 'node:timers/promises'
-import {check,directory,sha} from '../common.js'
+import {check,directory,sha,windows,LOCAL} from '../common.js'
 import {privateDirectory} from '../installation.js'
 import {checkSources} from './workspace.js'
 import {checkPaths,chooseProject,folded,info,relativeName,rootOf,safeText} from './files.js'
@@ -28,7 +28,8 @@ export function eligible(path) {
 export function scratch(project) {
   const path=rootOf(project)
   check(chooseProject(path).folder===project.folder,'工程身份已变化')
-  const tmp=realpathSync(tmpdir())
+  const tmp=windows?join(dirname(LOCAL),'jobs'):realpathSync(tmpdir())
+  if(windows)privateDirectory(tmp,true)
   check(!within(path,tmp),'临时目录与工程目录不能重合')
   const base=mkdtempSync(join(tmp,'uniai-tools-'))
   const id=privateDirectory(base)
@@ -169,6 +170,7 @@ export async function copyDependencies(src,work,signal) {
       const file=join(dir,entry.name),to=join(out,entry.name)
       if(entry.isDirectory()){await tree(file,to,depth+1);continue}
       if(entry.isSymbolicLink()){
+        check(!windows,'Windows 不复制依赖目录链接，请改用隔离安装')
         const target=realpathSync(file)
         check(within(src,target),'依赖链接指向目录外，请改用隔离安装')
         links.push([to,join(dest,relative(src,target))])
