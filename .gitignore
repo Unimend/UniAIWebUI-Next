@@ -29,6 +29,7 @@ coverage/
 *.p12
 
 # The public tree includes only reviewed reference material.
+README.本机.md
 docs/*
 !docs/管家自主编排.md
 !docs/工程工具与自动审批.md

@@ -2,7 +2,17 @@
 
 一款本机运行的多智能体工作台。选择项目文件夹，在同一条对话里交代需求。管家可以自己修改副本，也可以安排不同客户端的助手并行工作。你可以随时补充要求，查看每位助手的原文、进度和用量。
 
-[下载发行版](https://github.com/Unimend/UniAIWebUI-Next/releases) · [管家自主编排](docs/管家自主编排.md) · [上下文交接与长期记忆](docs/交接与长期记忆.md) · [Mac 工程工具和审批](docs/工程工具与自动审批.md)
+[下载 Windows x64 桌面预览版](https://github.com/Unimend/UniAIWebUI-Next/releases/download/v0.4.0-win-preview.1/UniAI-Windows-x64.zip) · [Windows 使用说明](docs/Windows.md) · [发行记录](https://github.com/Unimend/UniAIWebUI-Next/releases)
+
+## 第一次使用 Windows 版
+
+完整解压 ZIP，双击 `UniAI.exe`。点击「离线试用」，发送“创建一个名为「夏夜」的网页”。可以先预览，点「审查并写入」，再点「批准写入」。正式成果写入所选工程。聊天和账号放在本机的 `%LOCALAPPDATA%\UniAIWebUI-Next`，换版本不用迁移程序目录。
+
+需要真实管家时，打开「订阅登录」，按需获取客户端并在官方页面登录。已有订阅是否可用取决于各自的账号和服务。首次运行不需要下载任何模型客户端。
+
+## 项目设计
+
+[管家自主编排](docs/管家自主编排.md) · [上下文交接与长期记忆](docs/交接与长期记忆.md) · [Mac 工程工具和审批](docs/工程工具与自动审批.md)
 
 ## 工作方式
 
@@ -15,12 +25,12 @@
 ## 本地运行
 
 - **macOS** 使用 Node.js 24 和本机浏览器。运行 `npm run web` 后打开 [本地工作台](http://127.0.0.1:4397/)。完整工程执行需要与 [锁定清单](src/managed-codex.js) 一致的 Apple Silicon 运行组件。个人安装、会话数据库和验收资料不会随源码分发。
-- **Windows** 桌面试用版使用独立窗口。只从本仓库的 Releases 下载程序。若没有 Windows 发行包，说明该版本尚在验证。
+- **Windows** 桌面试用版使用独立窗口和内置 Node.js。支持文本修改、静态检查和批准写回。工程脚本、依赖安装和 Mac 专用的进程沙箱未移植到 Windows。请从本仓库的 Releases 下载程序。
 
 离线演练使用内置的固定回复，不会消耗订阅。真实客户端需要在本机登录，发送内容会交给对应服务并计入你的用量。请只打开可信项目，首次试用建议新建空目录并保持人工审批。
 
 ## 开发
 
-`src/desk` 管理会话、任务、记忆和审批，`src/providers` 负责客户端，`src/executor` 负责文件与工程检查，`web/desk` 提供界面。Mac 开发环境用 `npm test` 跑常规测试，具备配套运行组件后可用 `npm run test:mac` 验证原生能力。
+`src/desk` 管理会话、任务、记忆和审批，`src/providers` 负责客户端，`src/executor` 负责文件与工程检查，`web/desk` 提供界面。Mac 开发环境用 `npm test` 跑常规测试，具备配套运行组件后可用 `npm run test:mac` 验证原生能力。Windows 的构建和验收步骤见[开发与打包](docs/开发与打包.md)。
 
 本项目独立开发，与接入的客户端厂商没有隶属关系。登录由各客户端的官方流程完成。请勿在 Issue 中粘贴授权链接、账号文件、数据库或私人对话。
