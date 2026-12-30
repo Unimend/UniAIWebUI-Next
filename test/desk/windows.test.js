@@ -118,8 +118,15 @@ test('op mkdir creates a nested empty directory through proposal, approval, publ
   assert.equal(frozen.files[0].bytes,0)
   assert.equal(frozen.checks[0].ok,true)
   assert.equal(ws.diff(frozen.files[0]),'新建空目录 · new-dir/sub-empty')
-  assert.match(manualReason(b,thread),/新建目录|人工审批/)
-  assert.equal(manualReason({...b,approvalMode:'ai',client:'alpha'},{...thread,approvalMode:'ai',permission:'confirm'}),'新建目录需你确认')
+  assert.match(manualReason(b,thread),/人工审批/)
+  assert.equal(manualReason({...b,approvalMode:'ai',client:'alpha'},{...thread,approvalMode:'ai',permission:'confirm'}),'')
+  assert.equal(
+    manualReason(
+      {...b,approvalMode:'ai',client:'alpha',proposal:{...b.proposal,files:[{name:'auth/sub',kind:'dir',before:null,hash:DIR_HASH,bytes:0}]}},
+      {...thread,approvalMode:'ai',permission:'confirm'}
+    ),
+    '涉及配置、程序入口或超出自动审批范围的文件'
+  )
 
   recordSubmission(store,b,callId,null)
   b.state='approval'
