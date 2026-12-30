@@ -127,15 +127,26 @@ export class Workspace {
   apply(task, patches) {
     check(task.kind === 'write' && this.project.permission === 'confirm', '该角色或工程只读')
     check(Array.isArray(patches) && patches.length > 0 && patches.length <= 32, '需要有效的文件提案')
-    checkPaths(patches.map(p => p.path))
-    const outputs = [...(task.outputs ?? [])]
-    const dir = this.outputDir(task.id, task.attempt, true)
     for (const patch of patches) {
+      relativeName(patch.path)
+      if (patch.op === 'mkdir') check(patch.text == null && patch.edits == null, '新建目录提案无效')
+    }
+    const outputs = [...(task.outputs ?? [])]
+    const allFolded = [...patches.map(p => folded(p.path)), ...outputs.map(f => folded(f.name))]
+    const effective = patches.filter(patch => {
+      if (patch.op !== 'mkdir') return true
+      const fp = folded(patch.path)
+      return !allFolded.some(other => other.startsWith(fp + '/'))
+    })
+    check(effective.length || outputs.length, '该任务没有产生可提交的变化')
+    checkPaths(effective.map(p => p.path))
+    const dir = this.outputDir(task.id, task.attempt, true)
+    for (const patch of effective) {
       const name = relativeName(patch.path)
-      const other = this.authors().find(t => t.id !== task.id && t.outputs?.some(f => folded(f.name) === folded(name)))
+      const fp = folded(name)
+      const other = this.authors().find(t => t.id !== task.id && t.outputs?.some(f => folded(f.name) === fp))
       check(!other, '两个助手修改了同一文件，请指定唯一作者 · ' + name)
       if (patch.op === 'mkdir') {
-        check(patch.text == null && patch.edits == null, '新建目录提案无效')
         const existing = info(pathIn(rootOf(this.project), name))
         if (existing?.isDirectory()) continue
         check(!existing, '同名文件已存在，无法新建目录 · ' + name)
@@ -147,6 +158,19 @@ export class Workspace {
         else storeDir(dir, name)
         outputs.push({ name, kind: 'dir', actor: task.id, attempt: task.attempt, before: null, hash: DIR_HASH, bytes: 0 })
         continue
+      }
+      for (let i = outputs.length - 1; i >= 0; i--) {
+        const item = outputs[i]
+        if (item.kind !== 'dir') continue
+        const dfp = folded(item.name)
+        if (!fp.startsWith(dfp + '/')) continue
+        outputs.splice(i, 1)
+        const referenced = this.authors().some(t => t.id !== task.id && t.outputs?.some(f => folded(f.name) === dfp)) ||
+          outputs.some(f => folded(f.name) === dfp)
+        if (!referenced) {
+          const srcIdx = this.b.sources.findIndex(s => folded(s.name) === dfp && s.hash === null)
+          if (srcIdx !== -1) this.b.sources.splice(srcIdx, 1)
+        }
       }
       const original = this.source(name)
       const previous = this.read(name, task)

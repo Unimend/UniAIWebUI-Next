@@ -33,11 +33,19 @@ const headers={
 async function assets(work,built,signal) {
   directory(work)
   const roots=built?['dist','build','']:['']
-  const selected=roots.find(dir=>{
+  let selected=roots.find(dir=>{
     const site=join(work,dir)
     return info(site)?.isDirectory()&&info(join(site,'index.html'))?.isFile()
   })
-  check(selected!==undefined,'未找到可预览的 index.html（支持工程根目录、dist 或 build）')
+  if(selected===undefined){
+    const subdirs=readdirSync(work,{withFileTypes:true})
+      .filter(entry=>entry.isDirectory()&&eligible(entry.name))
+      .map(entry=>({name:entry.name,stat:info(join(work,entry.name,'index.html'))}))
+      .filter(item=>item.stat?.isFile())
+      .sort((a,b)=>b.stat.mtimeMs-a.stat.mtimeMs||a.name.localeCompare(b.name))
+    if(subdirs.length)selected=subdirs[0].name
+  }
+  check(selected!==undefined,'未找到可预览的 index.html（支持工程根目录、dist、build 或一级子目录）')
   const root=join(work,selected)
   const files=new Map()
   let total=0,count=0

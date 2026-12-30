@@ -15,7 +15,9 @@ import {chooseProject} from '../../src/executor/files.js'
 import {Workspace,DIR_HASH} from '../../src/executor/workspace.js'
 import {recordDraft,recordSubmission} from '../../src/executor/manager-proof.js'
 import {authorize,publish} from '../../src/executor/publish.js'
-import {sha} from '../../src/common.js'
+import {previewProject} from '../../src/executor/project-preview.js'
+import {createNativeRoot,bindNativeRoot,resumeNativeRoot} from '../../src/providers/native-isolation.js'
+import {DESK,LOCAL,ROOT,sha} from '../../src/common.js'
 
 function temp(t){
   const dir=realpathSync(mkdtempSync(join(tmpdir(),'uniai-portable-')))
@@ -180,5 +182,60 @@ test('Windows nativeSpec forces file token storage for gemini and clears PATH on
     try{nativeSpec(profile(client),env,join(base,'work'),[],'login')}catch{}
     assert.equal(env.PATH,sys32,client+' PATH')
     assert.equal(env.AGY_CLI_FORCE_FILE_TOKEN_STORAGE,undefined,client+' token storage')
+  }
+})
+test('workspace collapses redundant parent mkdir in same batch and across steps while keeping collision checks',t=>{
+  const root=temp(t),practice=join(root,'practice'),proj=join(practice,'练习-c0ffee01')
+  mkdirSync(proj,{recursive:true})
+  const project={...chooseProject(proj,practice),permission:'confirm'}
+  const batch={id:'collapse-1',sources:[],tasks:[]}
+  const ws=new Workspace(root,project,batch,WindowsExecutor)
+  const task={id:'manager',kind:'write',attempt:1,outputs:[]}
+
+  // Same batch: mkdir web-demo + write web-demo/index.html collapses cleanly to web-demo/index.html
+  ws.apply(task,[{path:'web-demo',op:'mkdir'},{path:'web-demo/index.html',text:'<h1>Hi</h1>'}])
+  assert.equal(task.outputs.length,1)
+  assert.equal(task.outputs[0].name,'web-demo/index.html')
+  assert.equal(task.outputs[0].kind,undefined)
+
+  // Multi-step: mkdir sub-only first, then write sub-only/page.html drops old dir output and absent source
+  const stepTask={id:'manager',kind:'write',attempt:2,outputs:[]}
+  const batch2={id:'collapse-2',sources:[],tasks:[]}
+  const ws2=new Workspace(root,project,batch2,WindowsExecutor)
+  ws2.apply(stepTask,[{path:'sub-only',op:'mkdir'}])
+  assert.equal(stepTask.outputs[0].kind,'dir')
+  assert.ok(batch2.sources.some(s=>s.name==='sub-only' && s.hash===null))
+  ws2.apply(stepTask,[{path:'sub-only/page.html',text:'<h1>Page</h1>'}])
+  assert.equal(stepTask.outputs.length,1)
+  assert.equal(stepTask.outputs[0].name,'sub-only/page.html')
+  assert.equal(batch2.sources.some(s=>s.name==='sub-only'),false)
+
+  // Exact same-path collision (mkdir + file on same name) must still be rejected
+  assert.throws(
+    ()=>ws2.apply({id:'manager',kind:'write',attempt:3,outputs:[]},[{path:'clash',op:'mkdir'},{path:'clash',text:'x'}]),
+    /同一批次存在同名、大小写冲突或嵌套文件/
+  )
+})
+test('previewProject discovers a depth-1 subdirectory index.html when root has none and prefers root when present',async t=>{
+  const root=temp(t),sub=join(root,'web-demo')
+  mkdirSync(sub)
+  writeFileSync(join(sub,'index.html'),'<h1>Demo</h1>')
+  const first=await previewProject(root,{built:false,keepPreview:false})
+  assert.match(first.output,/web-demo\/index\.html/)
+
+  writeFileSync(join(root,'index.html'),'<h1>Root</h1>')
+  const second=await previewProject(root,{built:false,keepPreview:false})
+  assert.match(second.output,/^index\.html ·/)
+})
+test('native-isolation allows Windows test roots under os.tmpdir and rejects app/data locations',t=>{
+  const root=temp(t)
+  const scope={zone:'test',root,project:'p1',role:'manager',client:'gemini'}
+  const handle=createNativeRoot(scope)
+  const proof=bindNativeRoot(handle,'sess-1')
+  const resumed=resumeNativeRoot(scope,{id:'sess-1',nativeProof:proof})
+  assert.deepEqual(resumed,handle)
+
+  for(const bad of [ROOT,LOCAL,DESK,'C:\\Windows\\Temp\\uniai-bad']){
+    assert.throws(()=>createNativeRoot({...scope,root:bad}),/无法确认独立客户端目录/)
   }
 })

@@ -1,8 +1,9 @@
 import {randomUUID} from 'node:crypto'
 import {closeSync,constants,fstatSync,lstatSync,mkdirSync,openSync,readFileSync,realpathSync,rmSync,writeFileSync} from 'node:fs'
-import {isAbsolute,join,resolve,sep} from 'node:path'
+import {isAbsolute,join,resolve,sep,dirname} from 'node:path'
+import {tmpdir} from 'node:os'
 import {privateDirectory,readInstallation} from '../installation.js'
-import {DESK,LOCAL,ROOT,RUNTIME,sha,owned} from '../common.js'
+import {DESK,LOCAL,ROOT,RUNTIME,sha,owned,windows} from '../common.js'
 
 // Only Runtime-issued handles can be sealed. A path from a browser, an old
 // session ID or a copied database row cannot select an arbitrary native HOME.
@@ -31,8 +32,9 @@ function normalizeScope({zone,root,project,role,client}) {
   } else {
     // Accept disposable, system-temporary roots only. Even a forged TMPDIR
     // must not redirect a test into the personal profile or the Next tree.
-    requireOwned(zone==='test' && [ROOT,LOCAL,RUNTIME].every(p=>root!==p && !root.startsWith(p+sep)) &&
-      /^(?:\/private\/tmp|\/tmp|\/private\/var\/folders\/[\w-]+\/[\w-]+\/T)\/.+/.test(root))
+    requireOwned(zone==='test' && [ROOT,LOCAL,dirname(LOCAL),RUNTIME].every(p=>root!==p && !root.startsWith(p+sep)) &&
+      (windows ? root.startsWith(realpathSync(tmpdir())+sep) :
+        /^(?:\/private\/tmp|\/tmp|\/private\/var\/folders\/[\w-]+\/[\w-]+\/T)\/.+/.test(root)))
   }
   return Object.freeze({zone,root,project,role,client})
 }

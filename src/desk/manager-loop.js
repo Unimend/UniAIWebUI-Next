@@ -141,16 +141,18 @@ export async function manage(run,first) {
       if (plan) b.description=plan.summary
       store.save(b,'manager-step',{step:b.steps,call:response.id,summary:plan?.summary,error:feedback.reason})
       if (plan) {
-        invalid=0
         if (a.files || plan.added.some(t=>t.kind==='write')) void ws.engine
         await arrange(run,pool,plan)
         if (a.files) {
-          try { develop(run,a.files,response.id) }
-          catch (error) {
-            if (!/替换片段不存在或不唯一|修改了同一文件|没有产生可提交的变化|同名文件已存在/.test(error.message)) throw error
+          try {
+            develop(run,a.files,response.id)
+            invalid=0
+          } catch (error) {
+            if (!/替换片段不存在或不唯一|修改了同一文件|没有产生可提交的变化|同名文件已存在|同一批次存在同名、大小写冲突或嵌套文件|仅支持工程内普通文本文件|缺少局部修复依据|删除提案无效|新建目录提案无效|不支持该文件操作|需要有效的文件提案|文件须为不超过/.test(error.message)) throw error
+            check(++invalid<=2,error.message)
             feedback.reason=error.message
           }
-        }
+        } else invalid=0
         await pool.wait(a.wait??'all')
         checkSources(thread,b)
         const waiting=pool.unresolved()
