@@ -21,6 +21,7 @@ export function manualReason(b,t) {
   if(latest.some(x=>!x.ok))return '仍有未通过的工程操作，需人工核对'
   if(latest.some(x=>['browser','dev','test','build','preview','unity'].includes(x.tool) && x.version!==candidateVersion(files)))
     return '工程检查后候选内容有变化，需重新检查或由你确认'
+  if(files.some(f=>f.kind==='dir'))return '新建目录需你确认'
   if(files.some(f=>f.hash===null || f.before && !f.bytes))return '删除或清空文件需你确认'
   if(files.some(f=>!limited.test(f.name)||sensitive.test(f.name)))return '涉及配置、程序入口或超出自动审批范围的文件'
   if(files.some(f=>b.sources.some(s=>s.name===f.name && (s.mode & 0o111))))return '可执行文件需你确认'
@@ -48,6 +49,7 @@ export function approvalPacket(store,b,workspace) {
     return {for:n.actor,text:note.input}
   })
   const files=b.proposal.files.map(f=>{
+    if(f.kind==='dir')return {path:f.name,kind:'dir',previous:null,proposed:null}
     const before=readText(workspace.base,f.name)
     check(before.hash===f.before,'审批原版校验失败')
     return {path:f.name,previous:before.text,proposed:workspace.candidate(f)}

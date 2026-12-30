@@ -290,8 +290,8 @@ function taskView(b) {
       ${b.orchestration?'<p class="tiny">'+(b.orchestration.own?'管家亲自修改 '+b.orchestration.own+' 个文件 · ':'')+
         (b.orchestration.afterPass?'按管家预设送审 · ':'')+checkLabel(p.checks)+' · '+
         (b.orchestration.review?(b.reviews.some(r=>r.revision===p.revision && r.verdict==='pass')?'独立审查通过':'独立审查未通过本版'):'未请求独立 AI 审查')+'</p>':''}
-      ${p.files.map(f=>`<div class="asset"><span>${!f.before?'新增':!f.hash?'删除':'修改'}</span><b>${esc(f.name)}</b>
-        ${f.hash && /\.html?$/i.test(f.name)?button('preview','预览','play',props+' data-path="'+esc(f.name)+'"'):''}
+      ${p.files.map(f=>`<div class="asset"><span>${f.kind==='dir'?'新建目录':!f.before?'新增':!f.hash?'删除':'修改'}</span><b>${esc(f.name)}</b>
+        ${f.hash && f.kind!=='dir' && /\.html?$/i.test(f.name)?button('preview','预览','play',props+' data-path="'+esc(f.name)+'"'):''}
         ${!replay && b.verified && f.hash?button('reveal','定位','external','data-path="'+esc(f.name)+'"'):''}</div>`).join('')}
       <div class="line-bar">${button('diff','查看差异','code',props)}${approval?button('reject','拒绝','',props,'danger')+button('diff','审查并写入','',props,'primary'):''}</div>
     </div>`:''}
@@ -572,7 +572,7 @@ async function changes(b, path='') {
     const added=body.filter(l=>l.startsWith('+')).length
     const removed=body.filter(l=>l.startsWith('-')).length
     const check=b.proposal.checks.find(c=>c.name===f.name)
-    return `<details class="diff" open><summary>${!f.hash?'删除':f.before?'修改':'新增'} · ${esc(f.name)}
+    return `<details class="diff" open><summary>${f.kind==='dir'?'新建目录':!f.hash?'删除':f.before?'修改':'新增'} · ${esc(f.name)}
       <span class="change-count"><span>+${added}</span> <span>−${removed}</span></span></summary>
       ${check?`<p class="tiny">${check.integrityOnly?'版本已核对':check.ok?'已检查':'检查未通过'} · ${esc(check.detail)}${check.via?' · '+esc(check.via):''}</p>`:''}
       <pre>${body.map(line=>`<span class="${line.startsWith('+')?'added':line.startsWith('-')?'removed':line.startsWith('@@')?'hunk':''}">${esc(line)}\n</span>`).join('')}</pre></details>`

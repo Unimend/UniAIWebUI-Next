@@ -16,7 +16,8 @@ async function examine(run,paths) {
     signal.throwIfAborted()
     const file=b.proposal?.files.find(f=>f.name===name)
     if (file) {
-      if (file.hash===null) results.push({name,ok:false,detail:'本次候选已删除此文件，无法按文件检查'})
+      if (file.kind==='dir') results.push({name,ok:true,detail:'空目录路径已核对'})
+      else if (file.hash===null) results.push({name,ok:false,detail:'本次候选已删除此文件，无法按文件检查'})
       continue
     }
     if (ws.source(name)===null) results.push({name,ok:false,detail:'没有该文件'})
@@ -146,7 +147,7 @@ export async function manage(run,first) {
         if (a.files) {
           try { develop(run,a.files,response.id) }
           catch (error) {
-            if (!/替换片段不存在或不唯一|修改了同一文件|没有产生可提交的变化/.test(error.message)) throw error
+            if (!/替换片段不存在或不唯一|修改了同一文件|没有产生可提交的变化|同名文件已存在/.test(error.message)) throw error
             feedback.reason=error.message
           }
         }

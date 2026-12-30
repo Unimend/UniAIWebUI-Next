@@ -2,7 +2,7 @@ import {mkdtempSync, readFileSync, rmSync, writeFileSync} from 'node:fs'
 import {dirname, join} from 'node:path'
 import {fileURLToPath} from 'node:url'
 import {check, directory, file, sha} from '../common.js'
-import {checkPaths, readText, relativeName} from './files.js'
+import {checkPaths, pathIn, readText, relativeName} from './files.js'
 import {resourceReport} from './assets.js'
 
 // The entire command is fixed, including the single test filename. In
@@ -15,7 +15,11 @@ export function buildInput(dir,files,sources=[]) {
   check(files.length>0 && files.length<=64 && sources.length<=128,'构建材料数量不符')
   checkPaths(files.map(f=>f.name))
   let total=0
-  const entries=files.map(({name,hash,bytes})=>{
+  const entries=files.map(({name,hash,bytes,kind})=>{
+    if (kind==='dir') {
+      check(Boolean(directory(pathIn(dir,name))) && bytes===0,'候选目录与构建清单不符')
+      return {name,hash,bytes:0,text:null}
+    }
     const current=readText(dir,name)
     check(current.hash===hash && Buffer.byteLength(current.text??'')===bytes,'候选内容与构建清单不符')
     total+=bytes
@@ -89,9 +93,9 @@ export async function checkBundle(engine,dir,files,sources,checks,signal) {
   signal?.throwIfAborted()
   validateRows(rows,files.length)
   for (const [i,f] of files.entries()) {
-    check(readText(dir,f.name).hash===f.hash,'构建期间候选副本已改变')
+    check(f.kind==='dir' ? Boolean(directory(pathIn(dir,f.name))) : readText(dir,f.name).hash===f.hash,'构建期间候选副本已改变')
     const row=rows[i],entry=checks[i]
-    const items=[{kind:f.hash===null?'delete':'syntax',ok:entry.ok,detail:entry.detail}]
+    const items=[{kind:f.kind==='dir'?'mkdir':f.hash===null?'delete':'syntax',ok:entry.ok,detail:entry.detail}]
     items.push(native?{kind:'manifest',ok:true,detail:'node:test 已核对清单'}:
       {kind:'manifest',skipped:true,detail:'未启用隔离 node:test'})
     const detail=[]

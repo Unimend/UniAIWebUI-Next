@@ -161,7 +161,7 @@ export function codeSearch(ws,b,task,request) {
     if (entries.length>=150) partial=true
     if (task?.kind==='review') {
       for (const f of b.proposal.files) {
-        if (!f.hash || !(dir?f.name.startsWith(dir+'/'):true) || entries.some(e=>e.name===f.name)) continue
+        if (!f.hash || f.kind === 'dir' || !(dir?f.name.startsWith(dir+'/'):true) || entries.some(e=>e.name===f.name)) continue
         entries.push({name:f.name})
       }
     }

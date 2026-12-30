@@ -2,14 +2,15 @@ import { spawnSync } from 'node:child_process'
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { check, directory, sha } from '../common.js'
-import { checkPaths, folded, info, listFolder, pathIn, readText, relativeName, rootOf, safeText, storeCopy } from './files.js'
+import { checkPaths, folded, info, listFolder, pathIn, readText, relativeName, rootOf, safeText, storeCopy, storeDir } from './files.js'
 import { CodexExecutor } from './codex.js'
 import { checkBundle } from './build.js'
 const win=process.platform==='win32'?await import('../windows/executor.js'):null
 const DefaultEngine=win?.WindowsExecutor??CodexExecutor
 
+export const DIR_HASH = sha('uniai/dir/v1')
 export const versionId = p => sha(JSON.stringify([p.batch, p.number, p.inputs, p.checks, p.files.map(f =>
-  [f.name, f.before, f.hash, f.actor, f.attempt, f.bytes])]))
+  [f.name, f.before, f.hash, f.actor, f.attempt, f.bytes, ...(f.kind ? [f.kind] : [])])]))
 
 export function matching(actual, expected) {
   return actual.hash === expected.hash && actual.identity === expected.identity && actual.mode === expected.mode
@@ -106,6 +107,7 @@ export class Workspace {
   read(name, task) {
     if (task?.kind === 'review') {
       const item = this.b.proposal.files.find(f => f.name === name)
+      if (item?.kind === 'dir') throw new Error('该候选路径是目录，不是文件 · ' + name)
       if (item) return this.candidate(item, true)
     }
     const owners = new Set([task?.id, ...(task?.ancestors ?? [])])
@@ -114,6 +116,7 @@ export class Workspace {
     const manager = !task || task.id==='manager'
     const prior = this.authors().filter(t => owners.has(t.id) || manager && (t.id==='manager' || t.status==='done')).flatMap(t => t.outputs ?? []).find(f => f.name === name)
       ?? task?.managerInputs?.find(f=>f.name===name)
+    if (prior?.kind === 'dir') throw new Error('该候选路径是目录，不是文件 · ' + name)
     if (!prior) return this.source(name)
     const data = readText(this.outputDir(prior.actor, prior.attempt), name)
     check(data.hash === prior.hash, '上游副本已变化')
@@ -131,6 +134,20 @@ export class Workspace {
       const name = relativeName(patch.path)
       const other = this.authors().find(t => t.id !== task.id && t.outputs?.some(f => folded(f.name) === folded(name)))
       check(!other, '两个助手修改了同一文件，请指定唯一作者 · ' + name)
+      if (patch.op === 'mkdir') {
+        check(patch.text == null && patch.edits == null, '新建目录提案无效')
+        const existing = info(pathIn(rootOf(this.project), name))
+        if (existing?.isDirectory()) continue
+        check(!existing, '同名文件已存在，无法新建目录 · ' + name)
+        this.source(name)
+        const index = outputs.findIndex(f => f.name === name)
+        if (index !== -1 && outputs[index].kind === 'dir') continue
+        if (index !== -1) outputs.splice(index, 1)
+        if (this.engine.materializeDir) this.engine.materializeDir(dir, name)
+        else storeDir(dir, name)
+        outputs.push({ name, kind: 'dir', actor: task.id, attempt: task.attempt, before: null, hash: DIR_HASH, bytes: 0 })
+        continue
+      }
       const original = this.source(name)
       const previous = this.read(name, task)
       const result = editText(previous, patch)
@@ -165,6 +182,14 @@ export class Workspace {
       signal?.throwIfAborted()
       const inspect=quality===true || Array.isArray(quality) && quality.includes(f.name)
       const patch = f.patch ? ' · Codex ' + f.patch + (f.patchReason ? '（' + f.patchReason + '）' : '') : ''
+      if (f.kind === 'dir') {
+        directory(pathIn(this.outputDir(f.actor, f.attempt), f.name))
+        storeDir(dir, f.name)
+        directory(pathIn(dir, f.name))
+        checks.push({ name:f.name, ok:true, detail:'空目录路径已核对',
+          ...(quality===true?{}:{integrityOnly:true}) })
+        continue
+      }
       if (f.hash === null) {
         check(readText(this.outputDir(f.actor,f.attempt),f.name).text===null,'删除副本出现了目标文件')
         checks.push({ name:f.name, ok:true, detail:'删除前版本已保留' + patch,
@@ -208,12 +233,25 @@ export class Workspace {
     const p=this.b.proposal
     check(p && p.batch===this.b.id && p.revision===versionId(p),'待审版本不符')
     const dir=this.revision(p.number)
-    const files=await this.engine.readRevision(dir,p.files,signal)
+    const fileEntries = p.files.filter(f => f.kind !== 'dir')
+    const files=await this.engine.readRevision(dir,fileEntries,signal)
     signal?.throwIfAborted()
+    for (const f of p.files) {
+      if (f.kind === 'dir') {
+        check(f.hash === DIR_HASH && f.bytes === 0 && Boolean(directory(pathIn(dir, f.name))),
+          '审查目录与版本不符 · ' + f.name)
+        files.set(f.name, null)
+      }
+    }
     check(files instanceof Map && files.size===p.files.length && this.b.proposal===p &&
       p.revision===versionId(p),'审查文件或版本不完整')
     for (const f of p.files) {
       const text=files.get(f.name)
+      if (f.kind === 'dir') {
+        check(text===null && f.hash===DIR_HASH && f.bytes===0 && Boolean(directory(pathIn(dir,f.name))),
+          '审查目录已改变 · '+f.name)
+        continue
+      }
       check(f.hash===null ? text===null : typeof text==='string' && sha(text)===f.hash &&
         Buffer.byteLength(text)===f.bytes,'审查材料与版本不符 · '+f.name)
       check(readText(dir,f.name).hash===f.hash,'审查副本已改变 · '+f.name)
@@ -223,6 +261,10 @@ export class Workspace {
   }
   candidate(item, sandbox = false) {
     const dir = this.revision(this.b.proposal.number)
+    if (item.kind === 'dir') {
+      directory(pathIn(dir, item.name))
+      return null
+    }
     if (item.hash === null) {
       check(readText(dir,item.name).text===null,'待删文件在审查副本中重新出现 · '+item.name)
       return null
@@ -235,6 +277,10 @@ export class Workspace {
     const name = item.name
     const before = readText(this.base, name)
     check(before.hash === item.before, '原始版本已改变')
+    if (item.kind === 'dir') {
+      this.candidate(item)
+      return '新建空目录 · ' + name
+    }
     const after=this.candidate(item)
     if(win)return win.portableDiff(name,before.text,after)
     const args = ['-u', '-L', item.before ? 'a/' + name : '/dev/null', '-L', item.hash ? 'b/' + name : '/dev/null',

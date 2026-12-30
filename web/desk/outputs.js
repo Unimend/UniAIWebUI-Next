@@ -1,6 +1,6 @@
 import { $, button, esc, fmt } from './ui.js'
 
-const action = {created:'新增',modified:'修改',deleted:'已删除'}
+const action = {created:'新增',modified:'修改',deleted:'已删除',mkdir:'新建目录'}
 const stamp = time => new Date(time).toLocaleString('zh-CN',{hour12:false})
 const indexAttr = index => 'data-index="' + index + '"'
 const source = ({thread,batch,revision,name}) => ({thread,batch,revision,name})
@@ -25,10 +25,11 @@ function list(items) {
     if (!groups.has(item.batch)) groups.set(item.batch,{item,index,files:[]})
     const props = indexAttr(index)
     const controls = item.action === 'deleted' ? '' :
+      item.action === 'mkdir' ? button('output-locate','定位当前目录','external',props) :
       button('output-view','查看','file',props) + button('output-locate','定位当前文件','external',props) + button('output-save','导出文本','down',props)
     groups.get(item.batch).files.push(`<p><b>${esc(item.name)}</b></p>
       ${item.snippet ? '<p class="tiny">' + esc(item.snippet) + '</p>' : ''}
-      <div class="line-bar"><small>${action[item.action]}${controls ? ' · ' + fmt(item.bytes) + ' B' : ''}</small>
+      <div class="line-bar"><small>${action[item.action]}${controls && item.action !== 'mkdir' ? ' · ' + fmt(item.bytes) + ' B' : ''}</small>
         ${controls}</div>`)
   }
   return [...groups.values()].map(({item,index,files}) => `<section class="source">
@@ -109,7 +110,7 @@ export function createOutputs({api,side,toast,select}) {
       $('batch-' + item.batch)?.scrollIntoView({block:'start'})
       return
     }
-    if (!['output-view','output-save','output-copy'].includes(op) || item.action === 'deleted') return
+    if (!['output-view','output-save','output-copy'].includes(op) || item.action === 'deleted' || item.action === 'mkdir') return
     // Reopen exactly this revision on every export, even from a stale drawer.
     const panel = $('output-panel'), ticket = ++generation
     const file = await api('output-text',source(item))

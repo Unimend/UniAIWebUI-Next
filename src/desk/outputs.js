@@ -61,11 +61,11 @@ function revisionFiles(store,ref) {
   return p.files.map(f => {
     const author = [...b.tasks,b.author].find(task => task?.id === f.actor && task.kind === 'write')
     check(author?.outputs?.some(o => o.name === f.name && o.hash === f.hash && o.attempt === f.attempt &&
-      o.actor === f.actor && o.before === f.before && o.bytes === f.bytes) &&
+      o.actor === f.actor && o.before === f.before && o.bytes === f.bytes && o.kind === f.kind) &&
       b.sources.some(s => s.name === f.name && s.hash === f.before) && readText(ws.base,f.name).hash === f.before,unavailable)
     const text = ws.candidate(f)
-    check(Buffer.byteLength(text ?? '') === f.bytes,unavailable)
-    const action = text === null ? 'deleted' : f.before === null ? 'created' : 'modified'
+    check(f.kind === 'dir' ? text === null && f.bytes === 0 : Buffer.byteLength(text ?? '') === f.bytes,unavailable)
+    const action = f.kind === 'dir' ? 'mkdir' : text === null ? 'deleted' : f.before === null ? 'created' : 'modified'
     return {thread,title:titleOf(ref.title),batch,revision,number:p.number,time,status:'verified',
       action,name:f.name,bytes:f.bytes,hash:f.hash,text}
   })
@@ -82,7 +82,7 @@ function extract(store,req) {
     if (ref) item = revisionFiles(store,ref).find(file => file.name === req.name)
   } catch { throw new Error(unavailable) }
   check(item,unavailable)
-  check(item.action !== 'deleted','这次交付已删除该文件，没有可导出的正文')
+  check(item.action !== 'deleted' && item.action !== 'mkdir','这次交付没有可导出的正文')
   return item
 }
 

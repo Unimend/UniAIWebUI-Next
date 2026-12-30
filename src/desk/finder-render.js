@@ -30,7 +30,7 @@ const state={
 }
 const notes={withdrawn:'已撤回，未发送',delivered:'已送达',uncertain:'送达不明',queued:'排队中',sending:'发送中',stopped:'未发送'}
 const verdict={pass:'通过',return:'退回',unknown:'待核对'}
-const operation={created:'新增',modified:'修改',deleted:'删除'}
+const operation={created:'新增',modified:'修改',deleted:'删除',mkdir:'新建目录'}
 const notice='由 UniAI 根据本机原始记录生成，修改此文件不会改变对话、记忆或工程。'
 const withheld='〔涉及敏感内容或工程正文，未在访达展开〕'
 const protectedText=/(?:-----BEGIN [^-\r\n]*PRIVATE KEY-----|\bBearer\s+\S+|\b(?:sk-|gh[pousr]_|xox[baprs]-|AIza|ya29\.|AKIA)[\w.\-=+/]{6,}|(?:https?|ssh):\/\/[^/\s:]+:[^/\s]+@|(?:api[ _-]?key|password|secret|authorization|credential|(?:access|refresh|auth|id)?[ _-]?token|private[ _-]?key|cookie|密码|口令|密钥|私钥|凭据|验证码|授权码|令牌)["']?\s*(?:[=:：]|为|是|\s+)\s*["']?\S+|(?:^|[\\/\s])(?:\.env(?:\.[^/\s]+)?|\.codex|\.gemini|\.grok|\.ssh|\.aws|\.config|auth\.json|credentials\.json|config\.toml|\.npmrc|\.netrc|id_rsa|keychains)(?:[\\/\s"'，。]|$)|(?:不要|请勿|禁止|别)(?:再|把这[句段])?(?:存档|归档|记录|公开)|\u0000)/iu

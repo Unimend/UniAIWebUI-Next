@@ -2,7 +2,7 @@ import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
 import { check, DESK } from '../common.js'
 import { hasNight } from '../night-viewer.js'
-import { listFolder, pathIn, readText, rootOf } from '../executor/files.js'
+import { info, listFolder, pathIn, readText, rootOf } from '../executor/files.js'
 import { executorStatus } from '../executor/codex.js'
 import { Workspace } from '../executor/workspace.js'
 import { terminal } from './ledger.js'
@@ -235,7 +235,10 @@ export async function handle(rt, req) {
   if (req.op === 'reveal') {
     const root = rootOf(t)
     const path = req.path ? pathIn(root,req.path) : root
-    if (req.path) check(readText(root,req.path).text !== null, '尚未写入或文件已移走')
+    if (req.path) {
+      const st = info(path)
+      check(st && (st.isDirectory() || readText(root,req.path).text !== null), '尚未写入或文件已移走')
+    }
     if(process.platform==='win32')await (await import('../windows/shell.js')).reveal(path,!!req.path)
     else await run('/usr/bin/open',['-R',path])
     return { ok:true }

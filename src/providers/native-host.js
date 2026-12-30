@@ -197,7 +197,7 @@ export function hostSpec(account,profile,action,{offline=false}={}) {
   const args=codex?codexArgs:grok?grokArgs(action):['--no-server',...(action==='connect'?
     ['acp','--disable-telemetry','--include-default-customizations=false','--sandbox','--log-file',join(profile.tmp,'acp.log')]:
     ['login',...(action==='check'?['--status']:[])])]
-  if(windows)return win.nativeSpec(profile,env,cwd,args)
+  if(windows)return win.nativeSpec(profile,env,cwd,args,action)
   const policy=rules(binary,profile,account,dirs,client==='gemini' || codex && action==='login',!offline)
   const spec={env,cwd,args:['-p',policy,binary,...args]}
   if (grok && account.zone==='live' && action==='connect' && account===profile)

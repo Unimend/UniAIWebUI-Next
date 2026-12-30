@@ -1,5 +1,5 @@
 import { dirname, join, sep } from 'node:path'
-import { closeSync, constants, fchmodSync, fstatSync, fsyncSync, linkSync, openSync, readFileSync,
+import { closeSync, constants, fchmodSync, fstatSync, fsyncSync, linkSync, mkdirSync, openSync, readFileSync,
   renameSync, unlinkSync, writeFileSync } from 'node:fs'
 import { check, directory, sha, windows } from '../common.js'
 import { checkPaths, folded, identity, info, MAX_FILE, pathIn, readText, rootOf } from './files.js'
@@ -49,7 +49,7 @@ export function verifyRoles(store, b, thread, revision) {
   })
   check(outputs.length === p.files.length && p.files.every(f => outputs.some(o =>
     o.actor === f.actor && o.attempt === f.attempt && o.name === f.name && o.hash === f.hash &&
-    o.before === f.before && o.bytes === f.bytes)), '审查与开发证据不匹配')
+    o.before === f.before && o.bytes === f.bytes && o.kind === f.kind)), '审查与开发证据不匹配')
   check(reviewPassed(b,revision), '缺少独立审查通过记录')
   check(!b.cancelled && !b.partialStop && !b.notes.some(n => ['queued','sending','uncertain'].includes(n.status)), '已取消或存在未处理的补充指令')
   return p
@@ -141,6 +141,12 @@ function staged(stage, id, hash, mode) {
 function inspect(t, b, row, i) {
   const root = rootOf(t)
   const target = pathIn(root, row.name, { expectedParents:row.parents })
+  if (row.kind === 'dir') {
+    const current = info(target)
+    if (!current) return 'unchanged'
+    if (current.isDirectory() && row.stage && directory(target) === row.stage) return 'verified'
+    return 'conflict'
+  }
   const source = b.sources.find(s => s.name === row.name)
   const stage = stagePath(target, b, i)
   const temp = info(stage)
@@ -218,7 +224,7 @@ export function reconcilePublication(store, batch) {
     }
     for (const [i,f] of intent.files.entries()) {
       if (verified) f.verified = true
-      if (f.stage && ((verified && f.hash === null) || (unchanged && f.hash !== null))) {
+      if (f.kind !== 'dir' && f.stage && ((verified && f.hash === null) || (unchanged && f.hash !== null))) {
         const target = pathIn(rootOf(t), f.name, {expectedParents:f.parents})
         const stage = stagePath(target,b,i)
         const source = b.sources.find(s => s.name === f.name)
@@ -277,6 +283,43 @@ export function publish(store, id, { afterFile } = {}) {
       const source = b.sources.find(s => s.name === f.name)
       const mode = source.mode ?? newFileMode
       const content = ws.candidate(f)
+      if (f.kind === 'dir') {
+        const {path} = store.lock(() => {
+          current()
+          if (i) {
+            const sources = b.sources.filter(s => !published.has(s.name))
+            checkSources(t,{sources},created)
+            for (let j = 0; j < i; j++)
+              check(inspect(t,b,intent.files[j],j) === 'verified','已写入的文件发生了外部变化')
+          }
+          const root = rootOf(t)
+          const parents = []
+          const path = pathIn(root, f.name, { makeParents:true, expectedParents:source.parents, parents, created })
+          check(!info(path), '正式目标已存在')
+          f.parents = parents
+          f.stage = null
+          store.publishState(intent)
+          return {path}
+        })
+        store.lock(() => {
+          current()
+          check(!info(path), '正式目标已存在')
+          mkdirSync(path, { mode: 0o755 })
+          const dirId = directory(path)
+          created.set(path, dirId)
+          f.stage = dirId
+          store.publishState(intent)
+        })
+        afterFile?.(f, i)
+        store.lock(() => {
+          current()
+          check(inspect(t, b, f, i) === 'verified', '写后验证失败')
+          f.verified = true
+          store.publishState(intent)
+        })
+        published.add(f.name)
+        continue
+      }
       // Persist staged identity in a separate commit before the atomic move.
       const {path,stage} = store.lock(() => {
         current()

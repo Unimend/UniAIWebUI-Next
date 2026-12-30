@@ -159,3 +159,11 @@ export function storeCopy(root, name, text) {
   writeFileSync(path, safeText(text), { mode: 0o400, flag: 'wx', flush: true })
   return path
 }
+
+export function storeDir(root, name) {
+  const path = pathIn(root, name, { makeParents: true })
+  check(!info(path), '候选目录路径已存在')
+  mkdirSync(path, { mode: 0o755 })
+  directory(path)
+  return path
+}

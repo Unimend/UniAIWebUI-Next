@@ -1,5 +1,5 @@
-import { check } from '../common.js'
-import { rootOf, readText } from '../executor/files.js'
+import { check, directory } from '../common.js'
+import { pathIn, rootOf, readText } from '../executor/files.js'
 import { versionId } from '../executor/workspace.js'
 
 // A language-model summary is never the proof of publication. Construct the
@@ -20,6 +20,10 @@ export function delivery(store,t,b) {
   const record=verifiedRecord(store,t,b)
   const root = rootOf(t)
   for (const f of record.files) {
+    if (f.kind === 'dir') {
+      check(directory(pathIn(root,f.name,{expectedParents:f.parents})) === f.stage, '核验后目录又有变动，请先核对 · ' + f.name)
+      continue
+    }
     const actual = readText(root,f.name,{expectedParents:f.parents})
     check(actual.hash === f.hash && (!f.hash || actual.identity === f.stage), '核验后目标又有变动，请先核对 · ' + f.name)
   }
@@ -35,7 +39,7 @@ function describe(b,record) {
   return { status:'written_and_verified', receipt:record.revision.slice(0,16),
     ...(b.decision.method==='ai'?{approval:'ai'}:{}),
     approvedAt:b.decision.time, verifiedAt:b.verified.time,
-    changes:record.files.map(f => ({ name:f.name, action:!f.hash?'deleted':f.before?'modified':'created', sha256:f.hash })) }
+    changes:record.files.map(f => ({ name:f.name, action:f.kind==='dir'?'mkdir':!f.hash?'deleted':f.before?'modified':'created', sha256:f.kind==='dir'?null:f.hash })) }
 }
 
 // Validate the delivery statement against T05 independently of any note.

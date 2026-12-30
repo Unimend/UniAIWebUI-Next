@@ -8,7 +8,7 @@ import {setImmediate} from 'node:timers/promises'
 import {check,directory,sha,windows,LOCAL} from '../common.js'
 import {privateDirectory} from '../installation.js'
 import {checkSources} from './workspace.js'
-import {checkPaths,chooseProject,folded,info,relativeName,rootOf,safeText} from './files.js'
+import {checkPaths,chooseProject,folded,info,pathIn,relativeName,rootOf,safeText} from './files.js'
 
 const media=/\.(?:png|jpe?g|webp|gif|ico|woff2?|ttf|otf|avif)$/i
 const skip=new Set(['node_modules','build','dist','out','coverage','vendor','temp','obj','library',
@@ -79,6 +79,11 @@ function overlay(ws,project) {
   const values=new Map()
   for(const f of files) {
     check(eligible(f.name),'候选包含构建范围外的文件')
+    if(f.kind==='dir'){
+      directory(pathIn(ws.outputDir(f.actor,f.attempt),f.name))
+      values.set(f.name,{dir:true})
+      continue
+    }
     const text=ws.read(f.name)
     check((text===null?null:sha(text))===f.hash,'候选文件版本已变更')
     values.set(f.name,text)
@@ -132,6 +137,10 @@ export async function snapshotProject(ctx,{project,ws,signal,tool,online}) {
   }
   await tree(root)
   for(const [path,text] of overrides)if(scope(path)&&text!==null){
+    if(text?.dir){
+      mkdirSync(join(ctx.work,path),{mode:0o700,recursive:true})
+      continue
+    }
     const body=Buffer.from(text)
     check(!privateText(body),'候选中含私密材料，无法运行')
     put(path,body)

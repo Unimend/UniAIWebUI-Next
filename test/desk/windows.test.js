@@ -2,10 +2,20 @@ import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
-import {mkdirSync,mkdtempSync,realpathSync,rmSync,writeFileSync,readdirSync} from 'node:fs'
+import {mkdirSync,mkdtempSync,realpathSync,rmSync,writeFileSync,readdirSync,lstatSync} from 'node:fs'
 import {WindowsExecutor,portableDiff} from '../../src/windows/executor.js'
 import {windowsPart} from '../../src/executor/files.js'
 import {ensureComponent,component,verifiedComponent} from '../../src/windows/components.js'
+import {manualReason} from '../../src/executor/approval-proof.js'
+import {delivery} from '../../src/desk/delivery.js'
+import {handleOutputs} from '../../src/desk/outputs.js'
+import {nativeSpec} from '../../src/windows/native.js'
+import {Ledger} from '../../src/desk/ledger.js'
+import {chooseProject} from '../../src/executor/files.js'
+import {Workspace,DIR_HASH} from '../../src/executor/workspace.js'
+import {recordDraft,recordSubmission} from '../../src/executor/manager-proof.js'
+import {authorize,publish} from '../../src/executor/publish.js'
+import {sha} from '../../src/common.js'
 
 function temp(t){
   const dir=realpathSync(mkdtempSync(join(tmpdir(),'uniai-portable-')))
@@ -51,4 +61,117 @@ test('restoring a missing or replaced desktop client never starts a download or 
   await assert.rejects(ensureComponent(folder,'codex'),/校验失败/)
   assert.throws(()=>verifiedComponent(folder,'codex'),/重新校验/)
   assert.throws(()=>component(folder,'../anything'))
+})
+test('op mkdir creates a nested empty directory through proposal, approval, publish, delivery and outputs',async t=>{
+  const root=temp(t)
+  const dbRoot=join(root,'runtime')
+  const practice=join(root,'practice')
+  const proj=join(practice,'练习-a1b2c3d4')
+  mkdirSync(proj,{recursive:true})
+  writeFileSync(join(proj,'existing.txt'),'hello\n')
+  mkdirSync(join(proj,'already-dir'))
+
+  const store=new Ledger(dbRoot)
+  try {
+  const thread={
+    id:'thread-mkdir',title:'练习-a1b2c3d4',...chooseProject(proj,practice),
+    client:'local',manager:'mgr-1',epoch:1,permission:'confirm',
+    collaborators:[],memory:[],created:Date.now(),updated:Date.now()
+  }
+  store.saveThread(thread)
+  const b={
+    id:'batch-mkdir',thread:thread.id,folder:thread.folder,manager:thread.manager,
+    epoch:thread.epoch,client:'local',session:'sess-mkdir',allowed:['local'],
+    strategy:'manager',created:Date.now(),state:'working',
+    sources:[],tasks:[],notes:[],reviews:[],reviewRequired:false
+  }
+  store.save(b,'started',{})
+  store.exec(
+    "INSERT INTO sessions(thread,actor,client,doc) VALUES(?,?,?,?)",
+    thread.id,'manager','local',JSON.stringify({id:b.session,cursor:1})
+  )
+  const action={action:'work',summary:'新建空目录',files:[{path:'new-dir/sub-empty',op:'mkdir'}],check:true,submit:true}
+  const output=JSON.stringify(action)
+  const call=store.exec(
+    "INSERT INTO original(thread,batch,actor,kind,created,input,output,meta) VALUES(?,?,?,?,?,?,?,?)",
+    thread.id,b.id,'manager','turn',Date.now(),'新建空目录 new-dir/sub-empty',output,
+    JSON.stringify({done:true,state:'done',session:b.session,client:'local',stage:'manager'})
+  ).lastInsertRowid
+  const callId=Number(call)
+  store.exec(
+    "INSERT INTO sessions(thread,actor,client,doc) VALUES(?,?,?,?) ON CONFLICT(thread,actor,client) DO UPDATE SET doc=excluded.doc",
+    thread.id,'manager','local',JSON.stringify({id:b.session,cursor:callId})
+  )
+  store.save(b,'receipt',{actor:'manager',id:callId,sourceHash:sha(output)})
+
+  const ws=new Workspace(dbRoot,thread,b,WindowsExecutor)
+  const task={id:'manager',kind:'write',client:'local',session:b.session,attempt:1,outputs:[]}
+  ws.apply(task,action.files)
+  b.author=task
+  recordDraft(store,b,callId)
+
+  const frozen=await ws.freeze(undefined,true)
+  assert.equal(frozen.files.length,1)
+  assert.equal(frozen.files[0].kind,'dir')
+  assert.equal(frozen.files[0].name,'new-dir/sub-empty')
+  assert.equal(frozen.files[0].hash,DIR_HASH)
+  assert.equal(frozen.files[0].bytes,0)
+  assert.equal(frozen.checks[0].ok,true)
+  assert.equal(ws.diff(frozen.files[0]),'新建空目录 · new-dir/sub-empty')
+  assert.match(manualReason(b,thread),/新建目录|人工审批/)
+  assert.equal(manualReason({...b,approvalMode:'ai',client:'alpha'},{...thread,approvalMode:'ai',permission:'confirm'}),'新建目录需你确认')
+
+  recordSubmission(store,b,callId,null)
+  b.state='approval'
+  store.save(b,'approval',{})
+  store.lock(()=>authorize(store,b,thread,b.proposal.revision,'cmd-mkdir-1'))
+  const pub=publish(store,b.id)
+  assert.equal(pub.state,'closing')
+  assert.equal(pub.verified.revision,b.proposal.revision)
+
+  const createdPath=join(proj,'new-dir','sub-empty')
+  assert.ok(lstatSync(createdPath).isDirectory())
+  assert.deepEqual(readdirSync(createdPath),[])
+
+  const receipt=delivery(store,thread,store.batch(b.id))
+  assert.equal(receipt.status,'written_and_verified')
+  assert.equal(receipt.changes[0].action,'mkdir')
+  assert.equal(receipt.changes[0].sha256,null)
+
+  const out=await handleOutputs(store,{op:'outputs',thread:thread.id})
+  assert.equal(out.items.length,1)
+  assert.equal(out.items[0].action,'mkdir')
+  assert.equal(out.items[0].name,'new-dir/sub-empty')
+  await assert.rejects(
+    ()=>handleOutputs(store,{op:'output-text',thread:thread.id,batch:b.id,revision:pub.verified.revision,name:'new-dir/sub-empty'}),
+    /没有可导出的正文/
+  )
+
+  // Validation edge cases via Workspace directly
+  const wsEdge=new Workspace(root,{...chooseProject(proj,practice),permission:'confirm'},{id:'edge',sources:[],tasks:[]},WindowsExecutor)
+  const mkTask=()=>({id:'manager',kind:'write',attempt:1,outputs:[]})
+  assert.throws(()=>wsEdge.apply(mkTask(),[{path:'existing.txt',op:'mkdir'}]),/同名文件已存在/)
+  assert.throws(()=>wsEdge.apply(mkTask(),[{path:'already-dir',op:'mkdir'}]),/没有产生可提交的变化/)
+  assert.throws(()=>wsEdge.apply(mkTask(),[{path:'.hidden',op:'mkdir'}]),/仅支持工程内普通文本文件/)
+  assert.throws(()=>wsEdge.apply(mkTask(),[{path:'bad',op:'mkdir',text:''}]),/新建目录提案无效/)
+  } finally { store.close() }
+})
+test('Windows nativeSpec forces file token storage for gemini and clears PATH only on login',()=>{
+  const base='C:\\temp\\uniai-spec'
+  const sys32=join(process.env.SystemRoot,'System32')
+  const profile=client=>({client,xdg:join(base,'xdg'),tmp:join(base,'tmp')})
+
+  for(const action of ['login','check','connect']){
+    const env={HOME:join(base,'home'),CFFIXED_USER_HOME:'x'}
+    try{nativeSpec(profile('gemini'),env,join(base,'work'),[],action)}catch{}
+    assert.equal(env.AGY_CLI_FORCE_FILE_TOKEN_STORAGE,'1','gemini '+action)
+    assert.equal(env.PATH,action==='login'?'':sys32,'gemini '+action+' PATH')
+    assert.equal(env.CFFIXED_USER_HOME,undefined)
+  }
+  for(const client of ['codex','grok']){
+    const env={HOME:join(base,'home')}
+    try{nativeSpec(profile(client),env,join(base,'work'),[],'login')}catch{}
+    assert.equal(env.PATH,sys32,client+' PATH')
+    assert.equal(env.AGY_CLI_FORCE_FILE_TOKEN_STORAGE,undefined,client+' token storage')
+  }
 })

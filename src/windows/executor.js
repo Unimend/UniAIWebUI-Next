@@ -1,7 +1,7 @@
 import {spawnSync} from 'node:child_process'
 import {sep} from 'node:path'
 import {check,directory} from '../common.js'
-import {readText,storeCopy} from '../executor/files.js'
+import {pathIn,readText,storeCopy,storeDir} from '../executor/files.js'
 
 // No package scripts, PATH lookups or project code execution. All candidate
 // changes still pass through the shared revision and publication protocol.
@@ -15,6 +15,10 @@ export class WindowsExecutor {
     this.validate(dir)
     storeCopy(dir,name,text)
     check(this.readCandidate(dir,name)===text,'候选副本回读失败')
+  }
+  materializeDir(dir,name){
+    this.validate(dir)
+    storeDir(dir,name)
   }
   materializeDelete(dir,name){
     this.validate(dir)
@@ -30,6 +34,10 @@ export class WindowsExecutor {
     this.validate(dir)
     return new Map(files.map(f=>{
       signal?.throwIfAborted()
+      if(f.kind==='dir'){
+        directory(pathIn(dir,f.name))
+        return [f.name,null]
+      }
       return [f.name,readText(dir,f.name).text]
     }))
   }

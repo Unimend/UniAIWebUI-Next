@@ -23,8 +23,8 @@ export function createArchives({api,side,current,getDrawer,toast}) {
     const root=args.thread?button('archive-root','所有项目','folder'):''
     const delivery=info.delivery
     const changes=delivery?.changes.map(f=>`<div class="line-bar">
-      <span>${esc(f.name)} <small>${f.action==='deleted'?'已删除':esc(f.hash.slice(0,12))}</small></span>
-      ${f.hash?button('reveal','定位当前文件','external','data-path="'+esc(f.name)+'"'):''}
+      <span>${esc(f.name)} <small>${f.action==='deleted'?'已删除':f.action==='mkdir'?'空目录':esc(f.hash.slice(0,12))}</small></span>
+      ${f.hash || f.action==='mkdir'?button('reveal','定位当前文件','external','data-path="'+esc(f.name)+'"'):''}
     </div>`).join('')
     const project=args.thread&&owner?.id===args.thread?`<section class="source">
       <b>工作成果</b><p class="path">${esc(owner.path)}</p>
