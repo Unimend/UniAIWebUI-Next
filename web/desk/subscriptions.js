@@ -20,9 +20,9 @@ export function usageLabel(data) {
 const row=(c,usage)=>{
   const attr='data-id="'+esc(c.id)+'" data-revision="'+esc(c.revision)+'"'
   const act=(name,text,style='',symbol='')=>button('subscription-'+name,text,symbol,attr,style)
-  const status=c.phase==='signedOut'?(c.id==='grok'?'由 Grok Build 官方程序在 cursor.com 授权':'在官方页面登录已有订阅'):c.detail
-  const primary=act('login',{codex:'用 ChatGPT 登录',gemini:'用 Google 登录',grok:'用 Grok 登录'}[c.id],'primary','external')
-  const quota=c.id==='grok' && c.available
+  const status=c.phase==='signedOut'?(c.needsDownload?'首次使用将从官方获取并校验客户端':c.id==='grok'?'由 Grok Build 官方程序在 cursor.com 授权':'在官方页面登录已有订阅'):c.detail
+  const primary=act('login',c.needsDownload?'获取并登录':{codex:'用 ChatGPT 登录',gemini:'用 Google 登录',grok:'用 Grok 登录'}[c.id],'primary','external')
+  const quota=!c.windows && c.id==='grok' && c.available
   const query=quota?button('subscription-usage','查余量','',attr+(usage?.loading?' disabled':'')):''
   const reuse=c.canReuse?act('reuse',c.temporary?'重新核对':'复用现有登录'):''
   const controls=c.available ? query+act('pause',c.temporary?'停用复用':'停用')+act('choose','使用','primary','check'):
@@ -38,7 +38,7 @@ const row=(c,usage)=>{
 }
 export function createSubscriptions({api,showModal,refresh,choose,clients,blocked}) {
   let rendered='',usage
-  const content=items=>'<p>默认使用独立登录。Codex 也可以复用本机 ChatGPT 登录，不导入日常聊天。</p>'+
+  const content=items=>(items.some(c=>c.windows)?'<p>每个客户端独立登录。点击「获取并登录」后才会下载相应程序，可能需要数百 MB。</p>':'<p>默认使用独立登录。Codex 也可以复用本机 ChatGPT 登录，不导入日常聊天。</p>')+
     '<div class="account-list" aria-live="polite">'+list(items).map(c=>row(c,
       c.id==='grok'&&usage?.revision===c.revision?usage:undefined)).join('')+'</div>'+
     '<p class="tiny">授权在系统浏览器完成。不要把验证码或令牌发进对话。登录不会发送任务，使用真实管家会消耗对应订阅。停用后保留本机数据。</p>'

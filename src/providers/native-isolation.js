@@ -2,7 +2,7 @@ import {randomUUID} from 'node:crypto'
 import {closeSync,constants,fstatSync,lstatSync,mkdirSync,openSync,readFileSync,realpathSync,rmSync,writeFileSync} from 'node:fs'
 import {isAbsolute,join,resolve,sep} from 'node:path'
 import {privateDirectory,readInstallation} from '../installation.js'
-import {DESK,LOCAL,ROOT,RUNTIME,sha} from '../common.js'
+import {DESK,LOCAL,ROOT,RUNTIME,sha,owned} from '../common.js'
 
 // Only Runtime-issued handles can be sealed. A path from a browser, an old
 // session ID or a copied database row cannot select an arbitrary native HOME.
@@ -43,7 +43,7 @@ function directoryId(path,create=false,privateMode=true,exclusive=false) {
   }
   const stat=lstatSync(path,{bigint:true})
   requireOwned(stat.isDirectory() && realpathSync(path)===path &&
-    stat.uid===BigInt(process.getuid()) && !(stat.mode & (privateMode?0o077n:0o022n)))
+    owned(stat,privateMode?0o077:0o022))
   return [stat.dev,stat.ino,stat.birthtimeNs].join('/')
 }
 function ownerTag({zone,root,client,project,role}) {
@@ -89,10 +89,11 @@ function binding(state,id) {
     files:[join(state.identity,'binding'),join(state.claims,session)]}
 }
 function assertMarker(path,proof) {
+  requireOwned(lstatSync(path).isFile() && realpathSync(path)===path)
   const fd=openSync(path,constants.O_RDONLY|constants.O_NONBLOCK|constants.O_NOFOLLOW)
   try {
     const st=fstatSync(fd)
-    requireOwned(st.isFile() && st.nlink===1 && st.uid===process.getuid() && !(st.mode&0o077) &&
+    requireOwned(st.isFile() && st.nlink===1 && owned(st) &&
       st.size===proof.length && readFileSync(fd,'utf8')===proof)
   } finally { closeSync(fd) }
 }

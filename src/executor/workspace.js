@@ -5,6 +5,8 @@ import { check, directory, sha } from '../common.js'
 import { checkPaths, folded, info, listFolder, pathIn, readText, relativeName, rootOf, safeText, storeCopy } from './files.js'
 import { CodexExecutor } from './codex.js'
 import { checkBundle } from './build.js'
+const win=process.platform==='win32'?await import('../windows/executor.js'):null
+const DefaultEngine=win?.WindowsExecutor??CodexExecutor
 
 export const versionId = p => sha(JSON.stringify([p.batch, p.number, p.inputs, p.checks, p.files.map(f =>
   [f.name, f.before, f.hash, f.actor, f.attempt, f.bytes])]))
@@ -67,7 +69,7 @@ export class Workspace {
     for (const path of [root,join(root,'artifacts'),ws.root,ws.base,ws.revision(batch.proposal.number)]) directory(path)
     return ws
   }
-  constructor(root, project, batch, Engine = CodexExecutor) {
+  constructor(root, project, batch, Engine = DefaultEngine) {
     this.project = project
     this.b = batch
     this.root = create(root, 'artifacts', batch.id)
@@ -233,7 +235,8 @@ export class Workspace {
     const name = item.name
     const before = readText(this.base, name)
     check(before.hash === item.before, '原始版本已改变')
-    this.candidate(item)
+    const after=this.candidate(item)
+    if(win)return win.portableDiff(name,before.text,after)
     const args = ['-u', '-L', item.before ? 'a/' + name : '/dev/null', '-L', item.hash ? 'b/' + name : '/dev/null',
       item.before ? pathIn(this.base, name) : '/dev/null',
       item.hash ? pathIn(this.revision(this.b.proposal.number), name) : '/dev/null']

@@ -1,0 +1,256 @@
+using System;
+using System.Diagnostics;
+using System.Drawing;
+using System.IO;
+using System.Reflection;
+using System.Security.AccessControl;
+using System.Security.Principal;
+using System.Text;
+using System.Threading;
+using System.Threading.Tasks;
+using System.Windows.Forms;
+using Microsoft.Web.WebView2.Core;
+using Microsoft.Web.WebView2.WinForms;
+
+[assembly:AssemblyTitle("UniAI")]
+[assembly:AssemblyDescription("UniAIWebUI Next - Windows desktop")]
+[assembly:AssemblyVersion("0.4.0.0")]
+[assembly:AssemblyInformationalVersion("0.4.0-preview.1")]
+
+internal static class Program {
+    internal static readonly string Folder = AppDomain.CurrentDomain.BaseDirectory;
+    internal static readonly string Local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+    internal static readonly string Data = Path.Combine(Local, "UniAIWebUI-Next");
+    internal static readonly string Runtime = Path.Combine(Folder, "UniAI-Runtime");
+    internal static bool Test;
+    internal static EventWaitHandle ShowWindow;
+
+    [STAThread]
+    static int Main(string[] args) {
+        Application.EnableVisualStyles();
+        Application.SetCompatibleTextRenderingDefault(false);
+        Test = args.Length == 1 && args[0] == "--smoke" && Environment.GetEnvironmentVariable("GITHUB_ACTIONS") == "true";
+        string name = @"Local\UniAIWebUINext-" + WindowsIdentity.GetCurrent().User.Value;
+        bool first;
+        using (var mutex = new Mutex(true, name, out first))
+        using (ShowWindow = new EventWaitHandle(false, EventResetMode.AutoReset, name + "-Show")) {
+            if (!first) { ShowWindow.Set(); return Test ? 2 : 0; }
+            try {
+                if (String.IsNullOrEmpty(Local) || !Environment.Is64BitProcess ||
+                    !File.Exists(Path.Combine(Runtime, "node.exe")) || !File.Exists(Path.Combine(Folder, @"app\src\windows\host.js")))
+                    throw new Exception("请将整个压缩包解压到本机文件夹，再从文件夹中打开 UniAI.exe。");
+                ProtectData();
+                using (var window = new DeskWindow()) Application.Run(window);
+                return Environment.ExitCode;
+            } catch (Exception e) {
+                Report(e.Message);
+                return 1;
+            }
+        }
+    }
+    internal static void Report(string message) {
+        if (Test) File.AppendAllText(Path.Combine(Path.GetTempPath(), "uniai-check.txt"), message + Environment.NewLine);
+        else MessageBox.Show(message, "UniAI", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+    }
+    static void ProtectData() {
+        if (Test && Directory.Exists(Data)) throw new Exception("Smoke test requires an empty runner profile.");
+        var me = WindowsIdentity.GetCurrent().User;
+        var system = new SecurityIdentifier(WellKnownSidType.LocalSystemSid, null);
+        var admins = new SecurityIdentifier(WellKnownSidType.BuiltinAdministratorsSid, null);
+        if (!Directory.Exists(Data)) {
+            var acl = new DirectorySecurity();
+            acl.SetAccessRuleProtection(true, false);
+            acl.SetOwner(me);
+            foreach (var sid in new [] {me, system, admins}) acl.AddAccessRule(new FileSystemAccessRule(
+                sid, FileSystemRights.FullControl, InheritanceFlags.ContainerInherit | InheritanceFlags.ObjectInherit,
+                PropagationFlags.None, AccessControlType.Allow));
+            Directory.CreateDirectory(Data, acl);
+        }
+        var error = new Exception("用户数据目录必须是独立的本地目录，并且只允许当前用户和系统管理员访问。");
+        if ((File.GetAttributes(Data) & FileAttributes.ReparsePoint) != 0) throw error;
+        var security = Directory.GetAccessControl(Data);
+        if (!security.AreAccessRulesProtected || !me.Equals(security.GetOwner(typeof(SecurityIdentifier)))) throw error;
+        foreach (FileSystemAccessRule rule in security.GetAccessRules(true, true, typeof(SecurityIdentifier))) {
+            var sid = rule.IdentityReference;
+            if (rule.AccessControlType == AccessControlType.Allow && !me.Equals(sid) && !system.Equals(sid) && !admins.Equals(sid)) throw error;
+        }
+        foreach (string part in new [] {"WebView2","components","UniAI-Data"}) {
+            string p = Path.Combine(Data, part);
+            if (Directory.Exists(p) && (File.GetAttributes(p) & FileAttributes.ReparsePoint) != 0) throw error;
+        }
+    }
+}
+
+internal sealed class DeskWindow : Form {
+    const string Home = "http://127.0.0.1:4397/";
+    readonly Label status = new Label();
+    readonly WebView2 view = new WebView2();
+    readonly NotifyIcon tray = new NotifyIcon();
+    readonly System.Windows.Forms.Timer poll = new System.Windows.Forms.Timer();
+    readonly TaskCompletionSource<string> start = new TaskCompletionSource<string>();
+    Process runtime;
+    bool quitting, finished, failed;
+    string token;
+
+    public DeskWindow() {
+        Text = "UniAI";
+        AutoScaleMode = AutoScaleMode.Dpi;
+        StartPosition = FormStartPosition.CenterScreen;
+        Size = new Size(1260, 840);
+        MinimumSize = new Size(760, 550);
+        BackColor = Color.FromArgb(18, 18, 18);
+        Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
+        status.Dock = DockStyle.Fill;
+        status.Text = "UniAI   ·   正在打开工作台";
+        status.ForeColor = Color.White;
+        status.TextAlign = ContentAlignment.MiddleCenter;
+        status.Font = new Font("Segoe UI", 13);
+        view.Dock = DockStyle.Fill;
+        view.DefaultBackgroundColor = BackColor;
+        view.Visible = false;
+        Controls.Add(view);
+        Controls.Add(status);
+        tray.Icon = Icon;
+        tray.Text = "UniAI  ·  双击打开工作台";
+        var menu = new ContextMenuStrip();
+        menu.Items.Add("打开工作台", null, (s,e)=>Restore());
+        menu.Items.Add("退出", null, (s,e)=>ExitWhenIdle());
+        tray.ContextMenuStrip = menu;
+        tray.DoubleClick += (s,e)=>Restore();
+        tray.Visible = !Program.Test;
+        poll.Interval = 400;
+        poll.Tick += (s,e)=>{ if (Program.ShowWindow.WaitOne(0)) Restore(); };
+        poll.Start();
+        Shown += Open;
+        FormClosing += (s,e)=>{
+            if (!finished && e.CloseReason == CloseReason.UserClosing) { e.Cancel = true; ExitWhenIdle(); }
+        };
+        FormClosed += (s,e)=>{
+            poll.Dispose();
+            tray.Visible = false;
+            tray.Dispose();
+            if (runtime != null) runtime.Dispose();
+        };
+    }
+    void Restore() {
+        Show();
+        if (WindowState == FormWindowState.Minimized) WindowState = FormWindowState.Normal;
+        Activate();
+    }
+    void ExitWhenIdle() {
+        if (quitting || finished) return;
+        quitting = true;
+        try {
+            if (runtime != null && !runtime.HasExited) { runtime.StandardInput.WriteLine("quit"); return; }
+        } catch (IOException) {}
+        finished = true;
+        Close();
+    }
+    void Fail(string reason) {
+        if (failed || finished) return;
+        failed = true;
+        Environment.ExitCode = 1;
+        Program.Report(reason);
+        ExitWhenIdle();
+    }
+    void Post(Action action) {
+        try { if (!IsDisposed && IsHandleCreated) BeginInvoke(action); } catch (InvalidOperationException) {}
+    }
+    void StartRuntime() {
+        var p = new ProcessStartInfo(Path.Combine(Program.Runtime, "node.exe"),
+            @"--disable-warning=ExperimentalWarning src\windows\host.js");
+        p.WorkingDirectory = Path.Combine(Program.Folder, "app");
+        p.UseShellExecute = false;
+        p.CreateNoWindow = true;
+        p.RedirectStandardInput = p.RedirectStandardOutput = p.RedirectStandardError = true;
+        p.StandardOutputEncoding = p.StandardErrorEncoding = new UTF8Encoding(false);
+        p.EnvironmentVariables.Clear();
+        foreach (string key in new [] {"SystemRoot","WINDIR","TEMP","TMP","USERPROFILE","APPDATA","ProgramData",
+            "SystemDrive","ProgramFiles","ProgramFiles(x86)","CommonProgramFiles","COMPUTERNAME","USERNAME","USERDOMAIN"}) {
+            var value = Environment.GetEnvironmentVariable(key);
+            if (!String.IsNullOrEmpty(value)) p.EnvironmentVariables[key] = value;
+        }
+        p.EnvironmentVariables["LOCALAPPDATA"] = Program.Local;
+        p.EnvironmentVariables["PATH"] = Environment.SystemDirectory;
+        p.EnvironmentVariables["UNIAI_DESKTOP"] = "1";
+        runtime = new Process { StartInfo = p, EnableRaisingEvents = true };
+        runtime.OutputDataReceived += (s,e)=>{
+            var line = e.Data;
+            if (line == null) return;
+            if (line.StartsWith("READY ")) start.TrySetResult(line.Substring(6));
+            if (line.StartsWith("ERROR ")) Post(()=>Fail(line.Substring(6)));
+            if (line == "BUSY") Post(()=>{
+                quitting = false;
+                Hide();
+                tray.ShowBalloonTip(5000, "UniAI 仍在工作", "任务或登录尚未结束。双击托盘图标即可返回。", ToolTipIcon.Info);
+            });
+        };
+        runtime.ErrorDataReceived += (s,e)=>{ if (Program.Test && !String.IsNullOrEmpty(e.Data)) Program.Report(e.Data); };
+        runtime.Exited += (s,e)=>Post(()=>{
+            if (!quitting && !failed) { Fail("本地任务服务已停止。请检查文件是否解压完整，再重新打开 UniAI。"); return; }
+            finished = true;
+            Close();
+        });
+        if (!runtime.Start()) throw new Exception("未能打开内置任务服务。");
+        runtime.BeginOutputReadLine();
+        runtime.BeginErrorReadLine();
+    }
+
+    async void Open(object sender, EventArgs args) {
+        try {
+            CoreWebView2Environment.SetLoaderDllFolderPath(Program.Runtime);
+            StartRuntime();
+            var environment = await CoreWebView2Environment.CreateAsync(null, Path.Combine(Program.Data,"WebView2"));
+            await view.EnsureCoreWebView2Async(environment);
+            if (await Task.WhenAny(start.Task, Task.Delay(25000)) != start.Task) throw new Exception("工作台启动超时，请重新打开。");
+            token = await start.Task;
+            if (token.Length != 64) throw new Exception("无法确认本机工作台。");
+            var c = view.CoreWebView2;
+            c.Settings.AreDevToolsEnabled = false;
+            c.Settings.AreHostObjectsAllowed = false;
+            c.Settings.IsWebMessageEnabled = false;
+            c.Settings.IsStatusBarEnabled = false;
+            c.Settings.IsBuiltInErrorPageEnabled = false;
+            c.Settings.IsSwipeNavigationEnabled = false;
+            c.Settings.AreDefaultContextMenusEnabled = false;
+            c.Settings.IsPasswordAutosaveEnabled = false;
+            c.Settings.IsGeneralAutofillEnabled = false;
+            c.NavigationStarting += (s,e)=>{if (!e.Uri.StartsWith(Home, StringComparison.Ordinal)) e.Cancel = true;};
+            c.NewWindowRequested += (s,e)=>{e.Handled = true;};
+            c.PermissionRequested += (s,e)=>{e.State = CoreWebView2PermissionState.Deny;};
+            c.DownloadStarting += (s,e)=>{e.Cancel = true;};
+            c.AddWebResourceRequestedFilter("*", CoreWebView2WebResourceContext.All);
+            c.WebResourceRequested += (s,e)=>{
+                string url = e.Request.Uri;
+                if (url.StartsWith(Home, StringComparison.Ordinal)) e.Request.Headers.SetHeader("X-UniAI-Window", token);
+                else if (url.StartsWith("http:", StringComparison.OrdinalIgnoreCase) || url.StartsWith("https:", StringComparison.OrdinalIgnoreCase))
+                    e.Response = environment.CreateWebResourceResponse(null, 403, "Blocked", "");
+            };
+            c.NavigationCompleted += (s,e)=>{
+                if (!e.IsSuccess) { if (!quitting) Fail("窗口加载失败 · " + e.WebErrorStatus); return; }
+                status.Hide();
+                view.Show();
+                view.BringToFront();
+                view.Focus();
+            };
+            view.Source = new Uri(Home);
+            if (Program.Test) {
+                for (int i=0; i<100; i++) {
+                    await Task.Delay(250);
+                    if (await c.ExecuteScriptAsync("!!(document.querySelector('#current')?.innerText.trim() && document.querySelector('#text') && document.querySelector('#send'))")=="true") {
+                        Program.Report("PASS Windows WebView2 rendered the connected workspace.");
+                        ExitWhenIdle();
+                        return;
+                    }
+                }
+                throw new Exception("Desktop view did not render a model selector.");
+            }
+        } catch (WebView2RuntimeNotFoundException) {
+            if (!Program.Test && MessageBox.Show("此电脑缺少 Microsoft Edge WebView2。打开微软官方下载页面吗？安装 Evergreen Runtime 后再打开 UniAI。",
+                "UniAI", MessageBoxButtons.YesNo, MessageBoxIcon.Information) == DialogResult.Yes)
+                Process.Start("https://developer.microsoft.com/microsoft-edge/webview2/#download-section");
+            Environment.ExitCode=1;
+            ExitWhenIdle();
+        } catch (Exception e) { if (!quitting && !finished) Fail(e.Message); }
+    }
+}

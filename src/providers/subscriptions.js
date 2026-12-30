@@ -1,5 +1,5 @@
 import {randomUUID} from 'node:crypto'
-import {DESK,check} from '../common.js'
+import {DESK,check,windows} from '../common.js'
 import {clients} from './official.js'
 import {createNativeRoot,resumeNativeRoot,bindNativeRoot,nativeInvocation} from './native-isolation.js'
 import {accountStatus,authorizeProfile,checkAccountStorage,loginMessage} from './login.js'
@@ -8,6 +8,7 @@ import {confirmBlank,existingCodexStatus,openSubscription,subscriptionOptions} f
 import {unverified} from './native-host.js'
 import {readGrokUsage} from './grok-usage.js'
 
+const win=windows?await import('../windows/native.js'):null
 const labels={
   signedOut:'尚未连接 · 在「订阅登录」中独立登录',
   starting:'正在核对独立目录与官方程序',waiting:'请在系统浏览器完成官方登录',
@@ -19,6 +20,7 @@ const busy=phase=>['starting','waiting','verifying'].includes(phase)
 const timeout=()=>AbortSignal.timeout(22000)
 const fresh=(phase,message)=>({phase,detail:message||labels[phase],revision:randomUUID()})
 const stages={
+  component:'获取或校验官方组件失败。请检查网络连接及本机可用空间，再重新登录。',
   init:'无法启动已核验的独立程序。请检查安装版本与运行权限。',
   empty:'独立目录不是未登录状态。已停止，不会使用已有身份。',
   login:'官方登录未完成。请检查授权页面和网络后重试。',
@@ -46,7 +48,7 @@ export class Subscriptions {
     for (const client of ids) {
       const record=this.registration(client)
       this.#states.set(client,fresh(record?.paused?'paused':'signedOut'))
-      if(client==='codex' && this.zone==='live' && this.#existing()?.enabled)this.start(client,true,true)
+      if(!windows && client==='codex' && this.zone==='live' && this.#existing()?.enabled)this.start(client,true,true)
       else if (record && !record.paused) this.start(client,true)
     }
   }
@@ -72,9 +74,9 @@ export class Subscriptions {
       const state=this.#states.get(item.id)
       if (!state) return item
       const available=this.#links.has(item.id) && state.phase==='connected'
-      const canReuse=item.id==='codex' && this.zone==='live'
+      const canReuse=!windows && item.id==='codex' && this.zone==='live'
       const temporary=canReuse && !!this.#existing()?.enabled
-      return {...item,...state,available,canResume:!!this.registration(item.id),
+      return {...item,...state,available,...(windows?{windows:true,needsDownload:!win.present(item.id)}:{}),canResume:!!this.registration(item.id),
         ...(canReuse?{canReuse,temporary,...(temporary&&available?{name:'Codex · 临时'}:{})}:{})}
     })
   }
@@ -114,11 +116,11 @@ export class Subscriptions {
   options(client,signal){return subscriptionOptions(this.#active(client),signal)}
   start(client,restore=false,reuse=false){
     check(ids.includes(client) && !this.#closed && !this.#jobs.has(client) && !this.#links.has(client),unverified)
-    check(!reuse || (client==='codex' && this.zone==='live'),unverified)
+    check(!reuse || (!windows && client==='codex' && this.zone==='live'),unverified)
     const registered=restore?(reuse?this.#existing():this.registration(client)):null
     check(!restore || registered,unverified)
     const controller=new AbortController()
-    const signal=AbortSignal.any([controller.signal,AbortSignal.timeout(300000)])
+    const signal=AbortSignal.any([controller.signal,AbortSignal.timeout(windows?900000:300000)])
     const job={controller}
     this.#jobs.set(client,job)
     this.#update(client,reuse||restore?'verifying':'starting',reuse?'正在核对本机 Codex 的 ChatGPT 登录':undefined)
@@ -128,6 +130,14 @@ export class Subscriptions {
       await Promise.resolve()
       try {
         active()
+        if(windows){
+          step='component'
+          if(!restore)this.#update(client,'starting',win.present(client)?'正在校验本地程序':'正在从官方获取并校验组件，请保持网络连接')
+          await win.install(client,{download:!restore,signal})
+          active()
+          step='init'
+          this.#update(client,'verifying','正在核对独立账号目录')
+        }
         const scope=this.scope(client)
         const account=restore?resumeNativeRoot(scope,registered):createNativeRoot(scope)
         if(reuse){
@@ -183,7 +193,7 @@ export class Subscriptions {
     const state=this.#states.get(client)
     check(!this.#closed && state && state.revision===revision,'登录状态已经变化，请查看当前状态。')
     if (action==='usage') {
-      check(client==='grok' && state.phase==='connected',unverified)
+      check(!windows && client==='grok' && state.phase==='connected',unverified)
       const link=this.#active(client)
       if(this.#usage?.link===link)return this.#usage.promise
       const controller=new AbortController()
@@ -213,6 +223,7 @@ export class Subscriptions {
     }
     return this.catalog()
   }
+  get pending(){return this.#jobs.size>0}
   async ready(){await Promise.allSettled([...this.#jobs.values()].map(j=>j.promise))}
   async close() {
     this.#closed=true

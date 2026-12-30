@@ -1,12 +1,14 @@
-import { dirname, join } from 'node:path'
+import { dirname, join, sep } from 'node:path'
 import { closeSync, constants, fchmodSync, fstatSync, fsyncSync, linkSync, openSync, readFileSync,
   renameSync, unlinkSync, writeFileSync } from 'node:fs'
-import { check, directory, sha } from '../common.js'
+import { check, directory, sha, windows } from '../common.js'
 import { checkPaths, folded, identity, info, MAX_FILE, pathIn, readText, rootOf } from './files.js'
 import { checkSources, matching, versionId, Workspace } from './workspace.js'
 
 import {proveApproval} from './approval-proof.js'
 import { checkSubmission, currentInputs, reviewPassed } from './manager-proof.js'
+
+const newFileMode=windows?0o666:0o644
 
 export function receiptHash(b, task) {
   return sha(JSON.stringify([b.id, b.epoch, task.id, task.kind, task.client, task.session, task.call,
@@ -59,6 +61,7 @@ function guard(store, b, t, revision) {
   const ws = new Workspace(store.root, t, b)
   for (const f of p.files) {
     const source = b.sources.find(s => s.name === f.name)
+    if (windows && source?.mode!=null) check((source.mode&0o200)!==0,'文件为只读，未写入 · '+f.name)
     check(source && source.hash === f.before && readText(ws.base, f.name).hash === f.before, '缺少原始版本')
     ws.candidate(f)
   }
@@ -90,7 +93,7 @@ export function authorize(store, b, t, revision, command, method='manual') {
   const held = store.rows('SELECT resource FROM resource_locks').map(row => row.resource)
   for (const key of keys) {
     check(!held.some(other => key === other || (key.startsWith('path:') &&
-      (key.startsWith(other + '/') || other.startsWith(key + '/')))), '其他任务正在写入同一资源')
+      (key.startsWith(other + sep) || other.startsWith(key + sep)))), '其他任务正在写入同一资源')
   }
   const intent = { batch:b.id, revision, state:'pending', command, ...(method==='ai'?{method,approval:b.approver.call}:{}), files, keys, inputs:sha(JSON.stringify(b.sources)) }
   store.publishState(intent)
@@ -115,7 +118,7 @@ function stageFile(stage, content, mode) {
   const id = identity(fstatSync(fd))
   try {
     writeFileSync(fd, content)
-    fchmodSync(fd, mode)
+    if (!windows) fchmodSync(fd, mode)
     fsyncSync(fd)
     return id
   } catch (e) {
@@ -152,8 +155,8 @@ function inspect(t, b, row, i) {
     // A power loss may leave the transient second hard link in place.
     if (temp && identity(temp) === row.stage && current.nlink === 2) cleanup(stage, row.stage)
     const final = readText(root, row.name)
-    if (final.identity === row.stage && final.hash === row.hash && final.mode === (source.mode ?? 0o644)) return 'verified'
-  } else if (temp && !staged(stage,row.stage,row.hash,source.mode ?? 0o644)) {
+    if (final.identity === row.stage && final.hash === row.hash && final.mode === (source.mode ?? newFileMode)) return 'verified'
+  } else if (temp && !staged(stage,row.stage,row.hash,source.mode ?? newFileMode)) {
     return 'conflict'
   }
   if (matching(readText(root, row.name), source)) return 'unchanged'
@@ -220,7 +223,7 @@ export function reconcilePublication(store, batch) {
         const stage = stagePath(target,b,i)
         const source = b.sources.find(s => s.name === f.name)
         if (info(stage)) {
-          check(staged(stage,f.stage,f.hash ?? source.hash,source.mode ?? 0o644), '临时副本已变化')
+          check(staged(stage,f.stage,f.hash ?? source.hash,source.mode ?? newFileMode), '临时副本已变化')
           cleanup(stage,f.stage)
         }
       }
@@ -272,7 +275,7 @@ export function publish(store, id, { afterFile } = {}) {
   try {
     for (const [i, f] of intent.files.entries()) {
       const source = b.sources.find(s => s.name === f.name)
-      const mode = source.mode ?? 0o644
+      const mode = source.mode ?? newFileMode
       const content = ws.candidate(f)
       // Persist staged identity in a separate commit before the atomic move.
       const {path,stage} = store.lock(() => {

@@ -2,7 +2,7 @@ import {execFile} from 'node:child_process'
 import {promisify} from 'node:util'
 import {lstatSync,realpathSync} from 'node:fs'
 import {join} from 'node:path'
-import {check,sha} from '../common.js'
+import {check,sha,owned,windows} from '../common.js'
 import {nativeInvocation} from './native-isolation.js'
 import {startHost,unverified,grokVersion} from './native-host.js'
 import {Peer} from './peer.js'
@@ -81,7 +81,10 @@ export function checkedLoginURL(client,value) {
 
 async function openPage(client,url) {
   const official=checkedLoginURL(client,url)
-  try { await run('/usr/bin/open',[official],{timeout:10000,env:{LANG:'C'}}) }
+  try {
+    if(windows)await (await import('../windows/shell.js')).openLogin(official)
+    else await run('/usr/bin/open',[official],{timeout:10000,env:{LANG:'C'}})
+  }
   catch { throw new Error('无法打开默认浏览器。请回到 4397 重新登录。') }
 }
 
@@ -101,8 +104,7 @@ export function checkAccountStorage(account,{signed=false}={}) {
     if (!st && !(signed && auth)) continue
     const file=auth||rel.endsWith('.json')||rel.endsWith('.jsonl')||rel.endsWith('.db')||rel.endsWith('.toml')
     check(st && (file ? st.isFile() && st.nlink===1 : st.isDirectory()) &&
-      realpathSync(path)===path && st.uid===process.getuid() && !(st.mode&0o022) &&
-      (!auth || !(st.mode&0o077)),badStore)
+      realpathSync(path)===path && owned(st,auth?0o077:0o022),badStore)
   }
 }
 

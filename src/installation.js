@@ -1,6 +1,6 @@
-import {basename,isAbsolute,join,normalize} from 'node:path'
+import {basename,isAbsolute,join,normalize,sep} from 'node:path'
 import {lstatSync,mkdirSync,readdirSync,readFileSync,realpathSync,writeFileSync} from 'node:fs'
-import {check,DESK,LOCAL,ROOT,INSTALL,RUNTIME} from './common.js'
+import {check,DESK,LOCAL,ROOT,INSTALL,RUNTIME,owned} from './common.js'
 
 const invalid='工作台目录归属不符。请将软件、运行组件和数据放在同一专用父目录下，勿替换为链接。'
 const exists=path=>!!lstatSync(path,{throwIfNoEntry:false})
@@ -8,13 +8,12 @@ const marker=join(LOCAL,'.uniai-layout.json')
 export const transition=join(INSTALL,'.uniai-maintenance')
 export function programDirectory(path) {
   const s=lstatSync(path)
-  check(s.isDirectory() && s.uid===process.getuid() && !(s.mode&0o022) && realpathSync(path)===path,invalid)
+  check(s.isDirectory() && owned(s,0o022) && realpathSync(path)===path,invalid)
 }
 export function privateDirectory(path,create=false) {
   if (create && !exists(path)) mkdirSync(path,{mode:0o700})
   const s=lstatSync(path,{bigint:true})
-  check(s.isDirectory() && realpathSync(path)===path && !(s.mode&0o077n) &&
-    s.uid===BigInt(process.getuid()),invalid)
+  check(s.isDirectory() && realpathSync(path)===path && owned(s),invalid)
   return [s.dev,s.ino,s.birthtimeNs].join('/')
 }
 
@@ -31,12 +30,12 @@ export function readInstallation() {
   const data=privateDirectory(LOCAL)
   const database=privateDirectory(DESK)
   const s=lstatSync(marker)
-  check(s.isFile() && s.nlink===1 && s.uid===process.getuid() && !(s.mode&0o077) &&
+  check(s.isFile() && s.nlink===1 && owned(s) &&
     s.size<=8192 && realpathSync(marker)===marker,invalid)
   const m=JSON.parse(readFileSync(marker,'utf8'))
   check(m.schema===2 && m.app===basename(ROOT) && m.data===data && m.database===database &&
     typeof m.namespace==='string' && isAbsolute(m.namespace) && normalize(m.namespace)===m.namespace &&
-    (m.namespace.endsWith('/UniAI-Data/database') || m.namespace.endsWith('/.local/desk')),invalid)
+    (m.namespace.endsWith(sep+join('UniAI-Data','database')) || m.namespace.endsWith(sep+join('.local','desk'))),invalid)
   return m
 }
 export function prepareInstallation() {

@@ -13,7 +13,7 @@ export const files=Object.freeze([
   ...group('src','web daemon common installation managed-codex native-paths night-viewer verify-bundle','.js'),
   ...group('src/runtime','store audit','.js'),
   ...group('src/desk',`activity attachments global-search auto-approval project-jobs broker client-roots context decision delivery finder-render finder handoff
-    input layout ledger lookup manager-actions manager-loop outputs plan project-history project-memory replay report result-record return-materials
+    http input layout ledger lookup manager-actions manager-loop outputs plan project-history project-memory replay report result-record return-materials
     run runtime stage-service stage-summary-plan stage-summary task-pool transcript transport views`,'.js'),
   ...group('src/executor','approval-proof page-check project-dev project-tools project-sandbox project-preview project-snapshot project-unity assets build codex-home codex command commit files manager-proof publish workspace','.js'),
   'src/executor/build-runner.mjs','src/executor/page-check.swift','src/executor/vite-runner.mjs',

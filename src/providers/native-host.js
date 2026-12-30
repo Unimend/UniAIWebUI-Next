@@ -5,7 +5,7 @@ import {closeSync,constants,fstatSync,lstatSync,openSync,readSync,realpathSync,r
 import {createHash} from 'node:crypto'
 import {homedir} from 'node:os'
 import {dirname,join} from 'node:path'
-import {check} from '../common.js'
+import {check,owned,windows} from '../common.js'
 import {managedCodex} from '../managed-codex.js'
 import {nativeInvocation,verifyNativePair} from './native-isolation.js'
 import {prepareGrok,pointAtGrokHost} from './grok-launch.js'
@@ -13,6 +13,7 @@ import {grokDirectory,grokVersion,grokRuntime} from './grok-runtime.js'
 import {forExistingCodex} from './codex-existing.js'
 import {grokIPC} from './grok-ipc.js'
 
+const win=windows?await import('../windows/native.js'):null
 const googleDigest='04122726aecd3b9da4511a490d336ef3357a3771a228763305dc5b279cf9d28e'
 const googleVersion='1.6.3'
 const googleMissing='需要已核签的 Antigravity CLI '+googleVersion+'。未使用其他安装，也未读取个人配置。'
@@ -72,14 +73,14 @@ function googleDirectory(account) {
     dir=join(dir,name)
     if (!lstatSync(dir,{throwIfNoEntry:false})) mkdirSync(dir,{mode:0o700})
     const st=lstatSync(dir)
-    check(st.isDirectory() && realpathSync(dir)===dir && st.uid===process.getuid() && !(st.mode&0o077),unverified)
+    check(st.isDirectory() && realpathSync(dir)===dir && owned(st),unverified)
   }
   const path=join(dir,'settings.json')
   if (!lstatSync(path,{throwIfNoEntry:false})) writeFileSync(path,googleSettings,{mode:0o600,flag:'wx'})
   const fd=openSync(path,constants.O_RDONLY|constants.O_NOFOLLOW|constants.O_NONBLOCK)
   try {
     const st=fstatSync(fd)
-    check(st.isFile() && st.nlink===1 && st.uid===process.getuid() && !(st.mode&0o077) &&
+    check(st.isFile() && st.nlink===1 && owned(st) &&
       st.size===googleSettings.length && readFileSync(fd,'utf8')===googleSettings,unverified)
   } finally {closeSync(fd)}
   check(!lstatSync(join(dir,'daemon','cli-server.json'),{throwIfNoEntry:false}),unverified)
@@ -169,18 +170,18 @@ function rules(binary,profile,account,dirs,loopback,tls) {
 // installation. All account material stays in the official program's own
 // private store. Actors retain private work, temp, XDG and index directories.
 export function hostSpec(account,profile,action,{offline=false}={}) {
-  check(process.platform==='darwin' && process.arch==='arm64',unverified)
+  check(process.platform==='darwin' && process.arch==='arm64' || windows && !offline,unverified)
   verifyNativePair(account,profile)
   const client=profile.client
   const codex=client==='codex',grok=client==='grok'
   check((codex || grok || client==='gemini') && ['login','check','connect'].includes(action) &&
     (action==='connect' || account===profile),unverified)
-  const binary=codex?managedCodex():grok?grokProgram():geminiProgram()
+  const binary=windows?win.binary(client):codex?managedCodex():grok?grokProgram():geminiProgram()
   const {env,cwd}=nativeInvocation(profile)
   if (codex) {
     env.CODEX_HOME=account.config
     // Use the system public CA bundle without exposing a user's keychain.
-    env.CODEX_CA_CERTIFICATE='/private/etc/ssl/cert.pem'
+    if(!windows)env.CODEX_CA_CERTIFICATE='/private/etc/ssl/cert.pem'
   }
   else if (grok) {
     env.GROK_HOME=profile.config
@@ -193,10 +194,11 @@ export function hostSpec(account,profile,action,{offline=false}={}) {
   else { googleDirectory(account); env.HOME=env.CFFIXED_USER_HOME=account.home }
   const dirs=[grok ? profile.home : env.HOME,profile.tmp,profile.xdg,
     ...(codex?[account.config,profile.sqlite]:grok?[profile.config,profile.sqlite]:[])]
-  const policy=rules(binary,profile,account,dirs,client==='gemini' || codex && action==='login',!offline)
   const args=codex?codexArgs:grok?grokArgs(action):['--no-server',...(action==='connect'?
     ['acp','--disable-telemetry','--include-default-customizations=false','--sandbox','--log-file',join(profile.tmp,'acp.log')]:
     ['login',...(action==='check'?['--status']:[])])]
+  if(windows)return win.nativeSpec(profile,env,cwd,args)
+  const policy=rules(binary,profile,account,dirs,client==='gemini' || codex && action==='login',!offline)
   const spec={env,cwd,args:['-p',policy,binary,...args]}
   if (grok && account.zone==='live' && action==='connect' && account===profile)
     pointAtGrokHost(spec,grokRuntime(account))
@@ -205,13 +207,19 @@ export function hostSpec(account,profile,action,{offline=false}={}) {
 const instances=new WeakMap()
 const launch=({args,cwd,env})=>spawn('/usr/bin/sandbox-exec',args,{cwd,env,stdio:['pipe','pipe','pipe']})
 export function startExistingCodex(account,profile,{offline=false}={}) {
-  check(account.zone==='live' && account.client==='codex',unverified)
+  check(!windows && account.zone==='live' && account.client==='codex',unverified)
   const spec=forExistingCodex(hostSpec(account,profile,'connect',{offline}),profile)
   const child=launch(spec)
   instances.set(child,{account,profile,binary:spec.args[2]})
   return child
 }
 export function startHost(account,profile,action,options) {
+  if(windows){
+    const {binary,env,cwd,args}=hostSpec(account,profile,action,options)
+    const child=spawn(binary,args,{cwd,env,windowsHide:true,stdio:'pipe'})
+    instances.set(child,{account,profile,binary})
+    return child
+  }
   check(account===profile || profile.client!=='grok',unverified)
   const {env,cwd,args}=hostSpec(account,profile,action,options)
   const child=launch({env,cwd,args})
@@ -224,6 +232,7 @@ export function startHost(account,profile,action,options) {
 export function startGrokActor(account,profile,signal,{offline=false}={}) {
   signal.throwIfAborted()
   check(account!==profile && profile.client==='grok',unverified)
+  if(windows)return startHost(account,profile,'connect',{offline})
   const spec=hostSpec(account,profile,'connect',{offline})
   const ipc=grokIPC()
   try {
@@ -243,6 +252,10 @@ export function confirmHost(child,account,profile) {
   check(owner?.account===account && owner.profile===profile && child.pid>0 &&
     child.exitCode===null && !child.signalCode && !child.killed,unverified)
   verifyNativePair(account,profile)
+  if(windows){
+    check(child.spawnfile===owner.binary && owner.binary===win.binary(profile.client),unverified)
+    return
+  }
   owner.ipc?.verify(child,profile,owner.node)
   try {
     const lines=execFileSync('/usr/sbin/lsof',['-nP','-a','-p',String(child.pid),'-d','cwd,txt','-Ffn'],

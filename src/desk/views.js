@@ -21,6 +21,7 @@ import { viewAttachment } from './attachments.js'
 const run = promisify(execFile)
 export async function picker() {
   try {
+    if(process.platform==='win32')return await (await import('../windows/shell.js')).pickFolder()
     const { stdout } = await run('/usr/bin/osascript', [
       '-e','activate','-e','POSIX path of (choose folder with prompt "为 UniAI 选择本机工程")'
     ],{ timeout:180000 })
@@ -192,8 +193,11 @@ export async function handle(rt, req) {
     try { info=rt.archive.describe(req) }
     catch { throw new Error('无法定位这份档案。请核对所属项目、日期和目录权限。已有记录仍保留。') }
     if (req.op==='archive-open') {
-      try { await run('/usr/bin/open',[info.path],{timeout:15000}) }
-      catch { throw new Error('未能打开访达，可复制档案路径后按 ⇧⌘G 前往。') }
+      try {
+        if(process.platform==='win32')await (await import('../windows/shell.js')).reveal(info.path)
+        else await run('/usr/bin/open',[info.path],{timeout:15000})
+      }
+      catch { throw new Error('未能打开目录，可复制档案路径后手动前往。') }
     }
     return info
   }
@@ -227,7 +231,8 @@ export async function handle(rt, req) {
     const root = rootOf(t)
     const path = req.path ? pathIn(root,req.path) : root
     if (req.path) check(readText(root,req.path).text !== null, '尚未写入或文件已移走')
-    await run('/usr/bin/open',['-R',path])
+    if(process.platform==='win32')await (await import('../windows/shell.js')).reveal(path,!!req.path)
+    else await run('/usr/bin/open',['-R',path])
     return { ok:true }
   }
   const b = store.batch(req.batch)

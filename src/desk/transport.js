@@ -11,14 +11,14 @@ const bodyLimit = MAX_USER_INPUT_TEXT_CHARS * 6 + 300000
 export const layout = Object.freeze(deskLayout(process.env))
 export const {deskRoot,practiceRoot}=layout
 export const socketPath = join(deskRoot, 'service.sock')
-class RuntimeRefusal extends Error {}
+export class RuntimeRefusal extends Error {}
 const unavailable = code => Object.assign(new Error('未收到完整的 Runtime 确认，操作结果待核对'),{ code,uncertain:true })
 const utf8 = new TextDecoder('utf-8',{fatal:true})
 const identifier = id => typeof id === 'string' && id.trim().length > 0
 
 // A syntactically valid but incomplete receipt must not clear the browser's
 // pending command key. Lookups also need a definitive accepted/not-found reply.
-function receipt(value, body) {
+export function receipt(value, body) {
   if (!value || typeof value !== 'object' || Array.isArray(value) || Object.hasOwn(value,'error')) return false
   if (body?.op === 'send') return identifier(value.batch) && identifier(value.thread) &&
     (!body.thread || value.thread === body.thread)

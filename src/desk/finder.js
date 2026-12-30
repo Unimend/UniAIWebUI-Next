@@ -4,7 +4,7 @@ import {
 } from 'node:fs'
 import {randomUUID} from 'node:crypto'
 import {basename,dirname,join,sep} from 'node:path'
-import {check,DESK,ARCHIVE,sha} from '../common.js'
+import {check,DESK,ARCHIVE,sha,owned,windows} from '../common.js'
 import {folded} from '../executor/files.js'
 import {deskLayout} from './layout.js'
 import {conversationName,memoryText,projectName,renderBatch} from './finder-render.js'
@@ -21,7 +21,7 @@ const within=(a,b)=>folded(a+sep).startsWith(folded(b+sep))
 function directory(path,create=false) {
   if (create && !stat(path)) mkdirSync(path,{mode:0o700})
   const s=stat(path)
-  check(s?.isDirectory() && s.uid===process.getuid() && !(s.mode&0o077) && exact(path),message)
+  check(s?.isDirectory() && owned(s) && exact(path),message)
   return s
 }
 function ensurePath(base,parts) {
@@ -39,7 +39,7 @@ function ensurePath(base,parts) {
 function existing(path,prior) {
   const s=stat(path)
   if (!s) return
-  check(prior && s.isFile() && s.nlink===1 && s.uid===process.getuid() && !(s.mode&0o377) &&
+  check(prior && s.isFile() && s.nlink===1 && owned(s,0o377) &&
     exact(path) && [prior.bytes,prior.pendingBytes].includes(s.size),message)
   const fd=openSync(path,constants.O_RDONLY|constants.O_NOFOLLOW|constants.O_NONBLOCK)
   try {
@@ -69,7 +69,7 @@ function putFile(store,root,thread,batch,{parts,text,actor}) {
       current?.digest??null,current?.s.size??null,digest,bytes)
     const tmp=join(dir,'.uniai-'+randomUUID())
     check(same(parent,directory(dir)),message)
-    const fd=openSync(tmp,constants.O_WRONLY|constants.O_NOFOLLOW|constants.O_CREAT|constants.O_EXCL,0o400)
+    const fd=openSync(tmp,constants.O_WRONLY|constants.O_NOFOLLOW|constants.O_CREAT|constants.O_EXCL,windows?0o600:0o400)
     const own=fstatSync(fd)
     try {
       try { writeFileSync(fd,text,{encoding:'utf8',flush:true}) }
@@ -126,7 +126,7 @@ export class FinderArchive {
   prepare() {
     const base=dirname(this.root)
     const owner=stat(base)
-    check(owner?.isDirectory() && owner.uid===process.getuid() && !(owner.mode&0o022) && exact(base),message)
+    check(owner?.isDirectory() && owned(owner,0o022) && exact(base),message)
     directory(this.root,true)
   }
   project(t) {

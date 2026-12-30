@@ -2,7 +2,7 @@ import { constants, closeSync, fstatSync, lstatSync, mkdirSync, openSync, readFi
 import { dirname, join, resolve, sep, isAbsolute } from 'node:path'
 import { homedir } from 'node:os'
 import { fileURLToPath } from 'node:url'
-import { check, directory, ROOT, LOCAL, RUNTIME, sha } from '../common.js'
+import { check, directory, ROOT, LOCAL, RUNTIME, sha, windows } from '../common.js'
 
 export const MAX_FILE = 192 * 1024
 export const identity = stat => stat.dev + '/' + stat.ino
@@ -12,15 +12,35 @@ const blocked = /^(?:(?:node_modules|__pycache__|vendor|DerivedData|target)$|(?:
 const secret = /(?:-----BEGIN [^-\n]*PRIVATE KEY-----|\b(?:sk-[a-zA-Z0-9_-]{25,}|ghp_[a-zA-Z0-9]{26,}|AIza[0-9A-Za-z_-]{35})\b|(?:api[_-]?key|access[_-]?token|password|secret)\s*["']?\s*[:=]\s*["'][^"'\s]{12,}["'])/i
 const binary = /\.(?:png|jpe?g|webp|bmp|gif|tiff?|ico|zip|tar|gz|rar|7z|pdf|docx?|xlsx?|pptx?|app|exe|dmg|pkg|so|dylib|bin|woff2?|ttf|otf|mp[34]|wav|mov|sqlite\d*|db|pem|key|p12|mobileprovision|keystore|pfx|cer|jks|lock)$/i
 
+// Reject NT device names, alternate streams and Win32 aliases before I/O.
+export function windowsPart(part) {
+  return !/[<>:"|?*\u0000-\u001f\\/]|[. ]$/.test(part) &&
+    !/^(?:con|prn|aux|nul|clock\$|conin\$|conout\$|(?:com|lpt)[0-9¹²³])(?:\s*\.|$)/i.test(part)
+}
+function driveFolder(path) {
+  check(/^[A-Za-z]:[\\/]/.test(path) && path.slice(3).split(/[\\/]/).every(windowsPart),
+    '请用本机磁盘路径，不能选择共享路径或设备名称')
+}
+
 export function chooseProject(raw, practice = join(LOCAL, 'practice')) {
   check(typeof raw === 'string' && raw.isWellFormed() && raw.trim() && raw.length < 4096, '请选择一个本机工程文件夹')
   let path = raw.trim()
   if (path.startsWith('file:')) path = fileURLToPath(path)
   if (path.startsWith('~/')) path = join(homedir(), path.slice(2))
   check(isAbsolute(path) && !/[\0\n\r]/.test(path), '请输入工程文件夹的绝对路径')
+  if(windows)driveFolder(path)
   let root
   try { root = realpathSync(resolve(path)) } catch { throw new Error('目录不存在或没有读取权限') }
   const demo = dirname(root) === practice && /^练习-[a-f0-9-]+$/.test(root.split(sep).pop())
+  if(windows){
+    driveFolder(root)
+    const disk=root.slice(0,3)
+    check(root.length>3 && (demo || !['Windows','ProgramData','Program Files','Program Files (x86)','Users\\Public',
+      'System Volume Information','Recovery'].some(part=>inside(root,join(disk,part)))) &&
+      (demo || !inside(root,join(homedir(),'AppData'))) &&
+      !inside(root,join(disk,'Users','Default')), '不能选择系统目录或用户配置目录')
+    check(!inside(root,dirname(LOCAL)) || demo,'不能选择工作台数据目录')
+  }
   check(root !== '/' && !inside(homedir(), root) && !inside(old, root) && !inside(root, old) &&
     !inside(ROOT,root) && !inside(root,ROOT) && !inside(root,RUNTIME) && !inside(RUNTIME,root) &&
     !inside(LOCAL,root) && (!inside(root,LOCAL) || demo), '请选择独立工程，不能使用主目录、软件目录、运行组件、工作台数据或旧版工程')
@@ -42,7 +62,7 @@ export function relativeName(name) {
   check(typeof name === 'string' && name.isWellFormed() && name.length > 0 && name.length <= 480 &&
     !/(?:^|\/)library\/(?:caches|application support|preferences|keychains|containers|group containers|saved application state)(?:\/|$)/i.test(name) &&
     !/[\x00-\x1f\\:\x7f]/.test(name) && name.split('/').every(part =>
-      part && part === part.trim() && !part.startsWith('.') && !blocked.test(part) && !binary.test(part)),
+      part && (!windows || windowsPart(part)) && part === part.trim() && !part.startsWith('.') && !blocked.test(part) && !binary.test(part)),
     '仅支持工程内普通文本文件，已拒绝隐藏、敏感或越界路径')
   return name
 }

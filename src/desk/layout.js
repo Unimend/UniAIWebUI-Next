@@ -1,13 +1,13 @@
 import {lstatSync,mkdirSync,realpathSync} from 'node:fs'
 import {dirname,join} from 'node:path'
-import {check,DESK,LOCAL,sha} from '../common.js'
+import {check,DESK,LOCAL,sha,owned} from '../common.js'
 import {prepareInstallation} from '../installation.js'
 
 const message='工作台目录必须属于 Next 或同一个独立的临时环境，不能指向个人客户端。'
 function assertRoot(path,optional=false,privateMode=true) {
   const st=lstatSync(path,{throwIfNoEntry:false})
   if (!st && optional) return
-  check(st?.isDirectory() && st.uid===process.getuid() && !(st.mode&(privateMode?0o077:0o022)) &&
+  check(st?.isDirectory() && owned(st,privateMode?0o077:0o022) &&
     realpathSync(path)===path,message)
 }
 export function deskLayout(env) {
@@ -43,6 +43,6 @@ export function prepareDesk(layout) {
   assertRoot(practiceRoot,true)
   for (const name of ['service.sock','service.log','desk.sqlite','desk.sqlite-wal','desk.sqlite-shm','desk.sqlite-journal']) {
     const st=lstatSync(join(deskRoot,name),{throwIfNoEntry:false})
-    if (st) check((name==='service.sock'?st.isSocket():st.isFile()) && st.uid===process.getuid() && st.nlink===1,message)
+    if (st) check((name==='service.sock'?st.isSocket():st.isFile()) && owned(st,0) && st.nlink===1,message)
   }
 }
