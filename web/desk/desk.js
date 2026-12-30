@@ -273,7 +273,7 @@ function taskView(b) {
   const canShow = p && (approval || b.verified || b.terminal || b.state==='uncertain')
   const main = b.roles[0]
   const concurrent=schedule(b.roles.slice(1).filter(r=>r.kind!=='gate'))
-  return `<article id="batch-${b.id}">
+  return `<article id="batch-${b.id}" data-state="${esc(b.state)}">
     ${attachmentCards(b.attachments,b.id,b.notDispatched && b.terminal)}
     <div class="user"><span>${messageView(b.input,b.inputId,b.characters)}</span></div>
     <div class="who">${icon('brand')} <b>${replay || current()?.path?'项目管家':'助手'}</b>

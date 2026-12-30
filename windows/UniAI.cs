@@ -90,6 +90,7 @@ internal sealed class DeskWindow : Form {
     readonly TaskCompletionSource<string> start = new TaskCompletionSource<string>();
     Process runtime;
     bool quitting, finished, failed;
+    readonly TaskCompletionSource<bool> background = new TaskCompletionSource<bool>();
     string token;
 
     public DeskWindow() {
@@ -182,7 +183,8 @@ internal sealed class DeskWindow : Form {
             if (line == "BUSY") Post(()=>{
                 quitting = false;
                 Hide();
-                tray.ShowBalloonTip(5000, "UniAI 仍在工作", "任务或登录尚未结束。双击托盘图标即可返回。", ToolTipIcon.Info);
+                if (Program.Test) background.TrySetResult(true);
+                else tray.ShowBalloonTip(5000, "UniAI 仍在工作", "任务或登录尚未结束。双击托盘图标即可返回。", ToolTipIcon.Info);
             });
         };
         runtime.ErrorDataReceived += (s,e)=>{ if (Program.Test && !String.IsNullOrEmpty(e.Data)) Program.Report(e.Data); };
@@ -214,6 +216,12 @@ internal sealed class DeskWindow : Form {
         await c.ExecuteScriptAsync("(()=>{const box=document.querySelector('#text');box.value='创建一个名为「夏夜」的网页';box.dispatchEvent(new Event('input',{bubbles:true}))})()");
         await WaitFor("!document.querySelector('#send').disabled","send");
         await c.ExecuteScriptAsync("document.querySelector('#send').click()");
+        await WaitFor("document.querySelector('#feed article') && !document.querySelector('#stop').hidden","running work");
+        ExitWhenIdle();
+        if (await Task.WhenAny(background.Task,Task.Delay(5000)) != background.Task || Visible)
+            throw new Exception("Expected task to keep running with the window hidden.");
+        Restore();
+        Program.Report("PASS closing during an active task hid the window and the task continued.");
         await WaitFor("document.querySelector('.proposal [data-op=reject]') && document.querySelector('.proposal [data-op=preview]')","approval");
         await c.ExecuteScriptAsync("document.querySelector('.proposal [data-op=preview]').click()");
         await WaitFor("document.querySelector('#drawer iframe')?.srcdoc.includes('夏夜')", "HTML preview");
@@ -221,8 +229,7 @@ internal sealed class DeskWindow : Form {
         await c.ExecuteScriptAsync("document.querySelector('#drawer [data-op=close]').click();document.querySelector('.proposal [data-op=diff]').click()");
         await WaitFor("document.querySelector('#drawer [data-op=approve]')","review");
         await c.ExecuteScriptAsync("document.querySelector('#drawer [data-op=approve]').click()");
-        await WaitFor("document.querySelector('.proposal [data-op=reveal]') && document.querySelector('#stop').hidden","publication");
-        await Task.Delay(650);
+        await WaitFor("document.querySelector('article[data-state=done] .proposal [data-op=reveal]')","publication and manager close");
         string[] results = Directory.GetFiles(Path.Combine(Program.Data, @"UniAI-Data\practice"), "index.html", SearchOption.AllDirectories);
         if (results.Length!=1 || !File.ReadAllText(results[0]).Contains("<h1>夏夜</h1>")) throw new Exception("Missing approved project file.");
         Program.Report("PASS Windows UI approved the exact preview and verified the resulting project file.");
@@ -267,6 +274,7 @@ internal sealed class DeskWindow : Form {
             view.Source = new Uri(Home);
             if (Program.Test) {
                 await CheckDesktop();
+                Program.Report("Desktop tasks settled. Requesting idle shutdown.");
                 ExitWhenIdle();
             }
         } catch (WebView2RuntimeNotFoundException) {

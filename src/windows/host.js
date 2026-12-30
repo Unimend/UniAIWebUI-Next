@@ -11,13 +11,17 @@ const lines=createInterface({input:process.stdin,terminal:false})
 const token=randomBytes(32).toString('hex'),port=4397
 let rt,workspace,web,closing=false,disconnected=false,ready=false,serving=0
 const write=s=>{if(!disconnected)process.stdout.write(s+'\n')}
-const busy=()=>serving || rt?.running.size || rt?.stages.running.size || rt?.projectJobs.active.size || rt?.subscriptions?.pending
+const busy=()=>rt?.running.size || rt?.stages.running.size || rt?.projectJobs.active.size || rt?.subscriptions?.pending
 function failure(msg){
   write('ERROR '+msg)
   lost()
 }
 async function shutdown(){
   if(closing)return
+  if(serving && !busy()){
+    setTimeout(shutdown,80)
+    return
+  }
   if(busy()){
     if(disconnected)setTimeout(shutdown,1000)
     else write('BUSY')
